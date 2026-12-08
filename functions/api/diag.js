@@ -16,42 +16,46 @@ async function probe(headers) {
 
 async function flowProbe(env) {
   const today = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
-  const result = {};
+  const result = { methods: {} };
   let customerId = null;
-  let paymentId = null;
   try {
-    let customer;
-    try {
-      customer = await asaasRequest(env, "/customers", { method: "POST", body: { name: "Teste Integracao Diniz Sitter", mobilePhone: "11987654321", externalReference: "diniz-diag-temp" } });
-      result.customer = "criado com celular";
-    } catch (phoneCause) {
-      result.customerPhoneError = phoneCause instanceof AsaasError ? phoneCause.code : "erro";
-      customer = await asaasRequest(env, "/customers", { method: "POST", body: { name: "Teste Integracao Diniz Sitter", externalReference: "diniz-diag-temp" } });
-      result.customer = "criado sem celular";
-    }
+    const customer = await asaasRequest(env, "/customers", { method: "POST", body: { name: "Teste Integracao Diniz Sitter", mobilePhone: "11987654321", externalReference: "diniz-diag-temp" } });
     customerId = customer.id;
-    const payment = await asaasRequest(env, "/payments", { method: "POST", body: { customer: customerId, billingType: "PIX", value: 1, dueDate: today, description: "Teste temporario de integracao", externalReference: `diniz-diag-${Date.now()}` } });
-    paymentId = payment.id;
-    result.payment = { id: payment.id, status: payment.status, value: payment.value, billingType: payment.billingType, invoiceUrl: Boolean(payment.invoiceUrl) };
-    const pix = await asaasRequest(env, `/payments/${encodeURIComponent(paymentId)}/pixQrCode`, { method: "GET" });
-    result.pixQrCode = { hasImage: Boolean(pix?.encodedImage), imageBytesApprox: pix?.encodedImage ? Math.round((pix.encodedImage.length * 3) / 4) : 0, hasPayload: Boolean(pix?.payload), payloadStartsWith: pix?.payload ? pix.payload.slice(0, 4) : null, expirationDate: pix?.expirationDate || null };
+    result.customer = "criado";
+    for (const method of ["PIX", "BOLETO", "CREDIT_CARD"]) {
+      let paymentId = null;
+      try {
+        const payment = await asaasRequest(env, "/payments", { method: "POST", body: { customer: customerId, billingType: method, value: 1, dueDate: today, description: "Teste temporario de integracao", externalReference: `diniz-diag-${method}-${Date.now()}` } });
+        paymentId = payment.id;
+        const entry = { created: true, status: payment.status, invoiceUrl: Boolean(payment.invoiceUrl), bankSlipUrl: Boolean(payment.bankSlipUrl) };
+        if (method === "PIX") {
+          const pix = await asaasRequest(env, `/payments/${encodeURIComponent(paymentId)}/pixQrCode`, { method: "GET" });
+          entry.pixImage = Boolean(pix?.encodedImage);
+          entry.pixPayload = Boolean(pix?.payload);
+        }
+        result.methods[method] = entry;
+      } catch (cause) {
+        result.methods[method] = { created: false, error: cause instanceof AsaasError ? { status: cause.status, code: cause.code, description: cause.description } : String(cause) };
+      } finally {
+        if (paymentId) {
+          try {
+            await asaasRequest(env, `/payments/${encodeURIComponent(paymentId)}`, { method: "DELETE" });
+            result.methods[method].cleanup = "removida";
+          } catch {
+            result.methods[method].cleanup = "falhou";
+          }
+        }
+      }
+    }
   } catch (cause) {
     result.error = cause instanceof AsaasError ? { status: cause.status, code: cause.code, description: cause.description } : String(cause);
   } finally {
-    if (paymentId) {
-      try {
-        await asaasRequest(env, `/payments/${encodeURIComponent(paymentId)}`, { method: "DELETE" });
-        result.cleanupPayment = "removida";
-      } catch (cause) {
-        result.cleanupPayment = `falhou: ${cause instanceof AsaasError ? cause.code : "erro"}`;
-      }
-    }
     if (customerId) {
       try {
         await asaasRequest(env, `/customers/${encodeURIComponent(customerId)}`, { method: "DELETE" });
         result.cleanupCustomer = "removido";
-      } catch (cause) {
-        result.cleanupCustomer = `falhou: ${cause instanceof AsaasError ? cause.code : "erro"}`;
+      } catch {
+        result.cleanupCustomer = "falhou";
       }
     }
   }
