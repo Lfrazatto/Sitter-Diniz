@@ -9,6 +9,12 @@ export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const code = String(url.searchParams.get("code") || "").trim().toUpperCase();
   const phone = normalizePhone(url.searchParams.get("phone"));
+  const date = String(url.searchParams.get("date") || "").trim();
+  if (!code && date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return error("Informe uma data válida.");
+    const result = await env.DB.prepare("SELECT appointment_time FROM bookings WHERE appointment_date = ?1 AND status <> 'cancelled'").bind(date).all();
+    return json({ bookedTimes: (result.results || []).map((row) => row.appointment_time) });
+  }
   if (phone.length < 10) return error("Informe o WhatsApp usado no agendamento.");
   if (!code) {
     const result = await env.DB.prepare("SELECT * FROM bookings WHERE phone = ?1 ORDER BY appointment_date DESC, appointment_time DESC, created_at DESC LIMIT 100").bind(phone).all();
