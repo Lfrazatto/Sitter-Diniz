@@ -162,7 +162,7 @@ export async function onRequestPost({ request, env }) {
     )
     .run();
 
-  const manualPix = config.configured ? null : await manualPixFor(env, code, totalCents);
+  const manualPix = await manualPixFor(env, code, totalCents);
 
   return json(
     {

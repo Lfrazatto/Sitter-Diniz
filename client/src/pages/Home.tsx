@@ -62,6 +62,7 @@ export default function Home() {
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [manualPix, setManualPix] = useState("");
   const [manualQr, setManualQr] = useState("");
+  const [showManualPix, setShowManualPix] = useState(false);
   const [lookup, setLookup] = useState({ code: "", phone: "" });
   const [foundBookings, setFoundBookings] = useState<Booking[]>([]);
   const [cancelNotice, setCancelNotice] = useState("");
@@ -130,8 +131,9 @@ export default function Home() {
       if (!response.ok) throw new Error(data.error || "Não foi possível iniciar o agendamento.");
       setHold(data.hold);
       setStep(4);
-      if (data.manualPix) {
-        setManualPix(data.manualPix);
+      if (data.manualPix) setManualPix(data.manualPix);
+      if (!data.hold.gatewayConfigured) {
+        setShowManualPix(true);
         setPaymentNotice("O pagamento online está temporariamente indisponível. Pague o PIX abaixo e a Mariana confirmará a reserva manualmente.");
       } else {
         await startPayment("PIX", 1, data.hold.token);
@@ -219,7 +221,8 @@ export default function Home() {
             {hold?.gatewayConfigured && <div className="payment-choice"><span className="field-label">Escolha como pagar</span><div className="payment-options"><button disabled={paymentLoading} onClick={() => startPayment("PIX")}>PIX (valor integral)</button><button disabled={paymentLoading} onClick={() => startPayment("BOLETO")}>Boleto</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 1)}>Cartão 1x</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 2)}>Cartão 2x</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 3)}>Cartão 3x</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 4)}>Cartão 4x</button></div></div>}
             {paymentTransaction?.pixImage && <div className="pix-box"><img src={paymentTransaction.pixImage.startsWith("data:") ? paymentTransaction.pixImage : `data:image/png;base64,${paymentTransaction.pixImage}`} alt="QR Code PIX do Asaas" /><b>PIX integral · {money((paymentTransaction.amountCents || 0) / 100)}</b>{paymentTransaction.pixPayload && <textarea readOnly value={paymentTransaction.pixPayload} aria-label="PIX copia e cola" onFocus={e => e.currentTarget.select()} />}<small>QR Code gerado pelo Asaas no valor total. A reserva é confirmada automaticamente após a aprovação.</small></div>}
             {!paymentTransaction?.pixImage && qrDataUrl && <div className="pix-box"><img src={qrDataUrl} alt="QR Code PIX" /><b>PIX integral · {money((paymentTransaction?.amountCents || 0) / 100)}</b><textarea readOnly value={paymentTransaction?.pixPayload || pixPayload} aria-label="PIX copia e cola" onFocus={e => e.currentTarget.select()} /></div>}
-            {manualQr && !paymentTransaction?.pixImage && <div className="pix-box"><img src={manualQr} alt="QR Code PIX manual" /><b>PIX integral · {money((hold?.totalCents || 0) / 100)}</b><textarea readOnly value={manualPix} aria-label="PIX copia e cola" onFocus={e => e.currentTarget.select()} /><small>Pagamento manual: a Mariana confirma a reserva após conferir o comprovante.</small></div>}
+            {manualPix && hold?.gatewayConfigured && !showManualPix && <button className="outline-button" type="button" onClick={() => setShowManualPix(true)}>Usar PIX direto da Mariana (confirmação manual)</button>}
+            {showManualPix && manualQr && <div className="pix-box"><img src={manualQr} alt="QR Code PIX manual" /><b>PIX integral · {money((hold?.totalCents || 0) / 100)}</b><textarea readOnly value={manualPix} aria-label="PIX copia e cola" onFocus={e => e.currentTarget.select()} /><small>Pagamento manual: a Mariana confirma a reserva depois de conferir o comprovante.</small></div>}
             {paymentTransaction?.bankSlipUrl && <a className="button full" href={paymentTransaction.bankSlipUrl} target="_blank" rel="noreferrer">Abrir boleto bancário</a>}
             {paymentTransaction?.invoiceUrl && <a className="button full" href={paymentTransaction.invoiceUrl} target="_blank" rel="noreferrer">Abrir checkout seguro do cartão</a>}
             {paymentTransaction && <button className="outline-button" type="button" disabled={paymentLoading} onClick={refreshPayment}><Clock3 size={14} /> Já paguei, verificar agora</button>}

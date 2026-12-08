@@ -290,6 +290,11 @@ const ASAAS_ERROR_GUIDE = {
     message: "O Asaas exige valor mínimo de R$ 5,00 para boleto e cartão.",
     action: "Ajuste o valor do serviço no painel Serviços e valores.",
   },
+  invalid_object: {
+    title: "Dados obrigatórios para este meio de pagamento",
+    message: "O Asaas recusou a cobrança por falta de um dado obrigatório (por exemplo, o CPF/CNPJ do cliente para boleto).",
+    action: "Use PIX ou cartão de crédito, ou cadastre o CPF do cliente no Asaas antes de emitir boleto.",
+  },
   network_error: {
     title: "Falha de rede até o Asaas",
     message: "O backend não conseguiu completar a conexão com api.asaas.com.",
