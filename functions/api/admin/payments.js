@@ -16,6 +16,16 @@ export async function onRequestGet({ request, env }) {
   if (!(await isAdmin(request, env))) return error("Não autorizado.", 401);
   if (!env.DB) return error("Banco não configurado.", 503);
   const url = new URL(request.url);
+  if (url.searchParams.get("test") === "1") {
+    const config = paymentConfig(env);
+    if (!config.configured) return json({ ok: false, status: "incomplete", environment: config.environment, message: "Cadastre ASAAS_API_KEY como secret do Cloudflare Pages." });
+    try {
+      const account = await asaasRequest(env, "/myAccount", { method: "GET" });
+      return json({ ok: true, status: "connected", environment: config.environment, testedAt: now(), account: { name: account.name || account.company || null, email: account.email || null, walletId: account.walletId || null } });
+    } catch (cause) {
+      return json({ ok: false, status: "invalid", environment: config.environment, testedAt: now(), message: cause instanceof Error ? cause.message : "Não foi possível validar o gateway." });
+    }
+  }
   const status = String(url.searchParams.get("status") || "").trim();
   const method = String(url.searchParams.get("method") || "").trim();
   const filters = [];

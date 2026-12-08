@@ -65,7 +65,7 @@ export default function Admin() {
   }
   async function testGateway() {
     setGatewayTest({ status: "testing", message: "Validando credenciais com o Asaas..." });
-    const response = await fetch("/api/admin/payments", { method: "POST" });
+    const response = await fetch("/api/admin/payments?test=1");
     const data = await response.json();
     setGatewayTest(data); setNotice(data.ok ? "Conexão com o Asaas validada pelo backend." : data.message || "A conexão ainda não está pronta.");
   }
