@@ -1,4 +1,4 @@
-import { SERVICE_CATALOG, configuredServices, error, isAdmin, json, privateSetting, readJson, savePrivateSetting } from "../_lib.js";
+import { SERVICE_CATALOG, configuredServices, error, isAdmin, json, paymentConfig, privateSetting, readJson, savePrivateSetting } from "../_lib.js";
 
 function mask(value) {
   const text = String(value || "");
@@ -12,7 +12,8 @@ export async function onRequestGet({ request, env }) {
   let config = {};
   try { config = raw ? JSON.parse(raw) : {}; } catch { config = {}; }
   const services = Object.entries(await configuredServices(env)).map(([id, service]) => ({ id, ...service }));
-  return json({ pixConfigured: Boolean(config.key), pixKeyMasked: mask(config.key), pixKeyType: config.keyType || "EVP", receiverName: config.receiverName || "MARIANA", city: config.city || "OSASCO", services });
+  const gateway = paymentConfig(env);
+  return json({ pixConfigured: Boolean(config.key), pixKeyMasked: mask(config.key), pixKeyType: config.keyType || "EVP", receiverName: config.receiverName || "MARIANA", city: config.city || "OSASCO", services, gateway: { configured: gateway.configured, environment: gateway.environment, webhookConfigured: gateway.webhookConfigured } });
 }
 
 export async function onRequestPut({ request, env }) {

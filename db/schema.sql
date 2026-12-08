@@ -36,3 +36,29 @@ CREATE TABLE IF NOT EXISTS admin_audit (
   booking_code TEXT,
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS payment_transactions (
+  id TEXT PRIMARY KEY,
+  booking_code TEXT NOT NULL,
+  provider TEXT NOT NULL DEFAULT 'asaas',
+  provider_payment_id TEXT,
+  provider_customer_id TEXT,
+  method TEXT NOT NULL,
+  installments INTEGER NOT NULL DEFAULT 1,
+  amount_cents INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  invoice_url TEXT,
+  pix_payload TEXT,
+  pix_expiration TEXT,
+  bank_slip_url TEXT,
+  bank_slip_line TEXT,
+  external_reference TEXT NOT NULL,
+  last_event_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(provider, provider_payment_id),
+  UNIQUE(external_reference)
+);
+
+CREATE INDEX IF NOT EXISTS idx_payment_transactions_booking ON payment_transactions (booking_code);
+CREATE INDEX IF NOT EXISTS idx_payment_transactions_status ON payment_transactions (status);

@@ -1,14 +1,6 @@
-# Deploy no Cloudflare Pages
 
-Este repositório publica automaticamente pelo Cloudflare Pages a partir da branch `main`.
+## Gateway Asaas
 
-- Comando de build: `pnpm build`
-- Diretório publicado: `dist/public`
-- Projeto Pages: `pet-amor`
-- Rota administrativa: `/admin`
+Para ativar cobranças reais, configure como secrets do Cloudflare Pages: `ASAAS_API_KEY`, `ASAAS_ENVIRONMENT` (`sandbox` ou `production`) e `ASAAS_WEBHOOK_TOKEN`. O endpoint de webhook é `https://pet-amor.pages.dev/api/payments/webhook` e deve ser cadastrado no painel ou na API do Asaas para eventos de cobrança.
 
-O ambiente de build do Cloudflare instala as dependências com pnpm; por isso não se deve executar um segundo `npm install` no comando de build.
-
-Os segredos de sessão, cifragem e acesso do painel são mantidos como secrets do Cloudflare Pages; não devem ser adicionados ao repositório. Alterações nesses secrets entram em vigor no próximo deployment da branch `main`.
-
-Toda alteração enviada para `main` dispara um novo deploy de produção.
+O módulo usa o Sandbox por padrão quando `ASAAS_ENVIRONMENT` não está definido. Sem `ASAAS_API_KEY`, o fluxo antigo de Pix direto pela chave cadastrada continua disponível e as novas opções do gateway informam que a integração ainda não foi configurada.

@@ -157,6 +157,30 @@ export async function configuredServices(env) {
   }
 }
 
+export function paymentConfig(env) {
+  const apiKey = String(env.ASAAS_API_KEY || "").trim();
+  const sandbox = String(env.ASAAS_ENVIRONMENT || "sandbox").toLowerCase() !== "production";
+  return { configured: Boolean(apiKey), apiKey, baseUrl: sandbox ? "https://api-sandbox.asaas.com" : "https://api.asaas.com", environment: sandbox ? "sandbox" : "production", webhookConfigured: Boolean(env.ASAAS_WEBHOOK_TOKEN) };
+}
+
+export async function asaasRequest(env, path, options = {}) {
+  const config = paymentConfig(env);
+  if (!config.configured) throw new Error("Gateway de pagamentos não configurado no servidor.");
+  const response = await fetch(`${config.baseUrl}/v3${path}`, { ...options, headers: { accept: "application/json", "content-type": "application/json", access_token: config.apiKey, ...(options.headers || {}) } });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.errors?.map((item) => item.description).join("; ") || `Asaas respondeu HTTP ${response.status}`);
+  return data;
+}
+
+export function paymentStatusFromAsaas(event, payment) {
+  if (["PAYMENT_RECEIVED", "PAYMENT_CONFIRMED", "PAYMENT_APPROVED_BY_RISK_ANALYSIS"].includes(event) || ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"].includes(payment?.status)) return "approved";
+  if (["PAYMENT_OVERDUE", "PAYMENT_DELETED", "PAYMENT_BANK_SLIP_CANCELLED"].includes(event) || ["OVERDUE", "DELETED"].includes(payment?.status)) return "expired";
+  if (["PAYMENT_REFUNDED", "PAYMENT_PARTIALLY_REFUNDED", "PAYMENT_REFUND_IN_PROGRESS"].includes(event)) return event === "PAYMENT_REFUNDED" ? "refunded" : "refund_pending";
+  if (["PAYMENT_CREDIT_CARD_CAPTURE_REFUSED", "PAYMENT_REPROVED_BY_RISK_ANALYSIS", "PAYMENT_CHARGEBACK_REQUESTED"].includes(event) || ["REFUSED", "CHARGEBACK"].includes(payment?.status)) return "refused";
+  if (["PAYMENT_CANCELLED"].includes(event) || payment?.status === "CANCELLED") return "cancelled";
+  return "pending";
+}
+
 function tlv(tag, value) {
   const text = String(value);
   return `${tag}${String(text.length).padStart(2, "0")}${text}`;

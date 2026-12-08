@@ -1,0 +1,17 @@
+import { error, isAdmin, json } from "../_lib.js";
+
+export async function onRequestGet({ request, env }) {
+  if (!(await isAdmin(request, env))) return error("Não autorizado.", 401);
+  if (!env.DB) return error("Banco não configurado.", 503);
+  const url = new URL(request.url);
+  const status = String(url.searchParams.get("status") || "").trim();
+  const method = String(url.searchParams.get("method") || "").trim();
+  const filters = [];
+  const values = [];
+  if (status) { filters.push(`p.status = ?${values.length + 1}`); values.push(status); }
+  if (method) { filters.push(`p.method = ?${values.length + 1}`); values.push(method); }
+  const where = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
+  const result = await env.DB.prepare(`SELECT p.*, b.customer_name, b.service_label, b.appointment_date, b.appointment_time FROM payment_transactions p LEFT JOIN bookings b ON b.code = p.booking_code ${where} ORDER BY p.created_at DESC LIMIT 300`).bind(...values).all();
+  const transactions = (result.results || []).map((row) => ({ id: row.id, bookingCode: row.booking_code, customerName: row.customer_name, serviceLabel: row.service_label, appointmentDate: row.appointment_date, appointmentTime: row.appointment_time, method: row.method, installments: row.installments, amountCents: row.amount_cents, status: row.status, providerPaymentId: row.provider_payment_id, createdAt: row.created_at, updatedAt: row.updated_at }));
+  return json({ transactions });
+}
