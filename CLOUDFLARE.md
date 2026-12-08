@@ -1,6 +1,10 @@
 
 ## Gateway Asaas
 
-Para ativar cobranças reais, configure como secrets do Cloudflare Pages: `ASAAS_API_KEY`, `ASAAS_ENVIRONMENT` (`sandbox` ou `production`) e `ASAAS_WEBHOOK_TOKEN`. O endpoint de webhook é `https://pet-amor.pages.dev/api/payments/webhook` e deve ser cadastrado no painel ou na API do Asaas para eventos de cobrança.
+A integração usa **Produção**: URL base `https://api.asaas.com/v3`, header `access_token` (a chave é enviada integralmente, com o `$` inicial), `Content-Type: application/json` quando há corpo e `User-Agent: DinizSitter/1.0 (+https://pet-amor.pages.dev)`. Nunca é usado `Authorization: Bearer` e a chave só existe no runtime das Pages Functions.
 
-O módulo usa o Sandbox por padrão quando `ASAAS_ENVIRONMENT` não está definido. Sem `ASAAS_API_KEY`, o fluxo antigo de Pix direto pela chave cadastrada continua disponível e as novas opções do gateway informam que a integração ainda não foi configurada.
+Secrets necessários no Cloudflare Pages (ambiente Production): `ASAAS_API_KEY`, `ASAAS_ENVIRONMENT=production` e `ASAAS_WEBHOOK_TOKEN`. O webhook é `https://pet-amor.pages.dev/api/payments/webhook` e deve ser cadastrado no Asaas com o header `asaas-access-token` igual ao secret.
+
+Validação: `/admin` → Financeiro → "Testar conexão real" executa `GET /v3/myAccount` no backend e mostra status HTTP, código de erro do Asaas e checklist sem exibir a credencial.
+
+Fluxo de reserva: o cliente escolhe serviços, data e um ou mais horários no mesmo dia. O horário fica segurado por 30 minutos e a cobrança é criada no valor **integral**. A reserva (código DS-XXXX) só é gerada quando o Asaas aprova o pagamento — pelo webhook ou pela reconciliação por consulta.

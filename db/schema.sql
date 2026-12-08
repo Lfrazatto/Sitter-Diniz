@@ -9,11 +9,15 @@ CREATE TABLE IF NOT EXISTS bookings (
   service_label TEXT NOT NULL,
   appointment_date TEXT NOT NULL,
   appointment_time TEXT NOT NULL,
+  appointment_times_json TEXT,
   total_cents INTEGER NOT NULL,
-  deposit_cents INTEGER NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pending_payment',
+  payment_cents INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'awaiting_payment',
   payment_status TEXT NOT NULL DEFAULT 'pending',
   cancellation_token_hash TEXT NOT NULL,
+  hold_token_hash TEXT,
+  hold_expires_at TEXT,
+  paid_at TEXT,
   cancellation_reason TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
@@ -23,6 +27,7 @@ CREATE TABLE IF NOT EXISTS bookings (
 CREATE INDEX IF NOT EXISTS idx_bookings_appointment ON bookings (appointment_date, appointment_time);
 CREATE INDEX IF NOT EXISTS idx_bookings_phone ON bookings (phone);
 CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings (status);
+CREATE INDEX IF NOT EXISTS idx_bookings_hold ON bookings (hold_token_hash);
 
 CREATE TABLE IF NOT EXISTS private_settings (
   key TEXT PRIMARY KEY,
@@ -49,6 +54,7 @@ CREATE TABLE IF NOT EXISTS payment_transactions (
   status TEXT NOT NULL DEFAULT 'pending',
   invoice_url TEXT,
   pix_payload TEXT,
+  pix_image TEXT,
   pix_expiration TEXT,
   bank_slip_url TEXT,
   bank_slip_line TEXT,

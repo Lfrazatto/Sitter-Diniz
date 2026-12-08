@@ -1,55 +1,226 @@
-import { asaasRequest, error, json, normalizePhone, now, paymentConfig, readJson } from "./_lib.js";
+import {
+  AsaasError,
+  asaasConfig,
+  asaasRequest,
+  bookingTimes,
+  confirmBooking,
+  error,
+  json,
+  mapAsaasPaymentStatus,
+  now,
+  normalizePhone,
+  publicBooking,
+  readJson,
+  sha256Hex,
+} from "./_lib.js";
 
 const methods = new Set(["PIX", "BOLETO", "CREDIT_CARD"]);
-const safeTransaction = (row) => row && ({ id: row.id, bookingCode: row.booking_code, method: row.method, installments: row.installments, amountCents: row.amount_cents, status: row.status, invoiceUrl: row.invoice_url, pixPayload: row.pix_payload, pixExpiration: row.pix_expiration, bankSlipUrl: row.bank_slip_url, bankSlipLine: row.bank_slip_line, providerPaymentId: row.provider_payment_id, createdAt: row.created_at, updatedAt: row.updated_at });
-const dueDate = () => new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 
-async function pixDetails(env, paymentId) {
-  return asaasRequest(env, `/payments/${encodeURIComponent(paymentId)}/pixQrCode`, { method: "GET" });
+const safeTransaction = (row) =>
+  row && {
+    id: row.id,
+    bookingCode: row.booking_code,
+    method: row.method,
+    installments: row.installments,
+    amountCents: row.amount_cents,
+    status: row.status,
+    invoiceUrl: row.invoice_url,
+    pixPayload: row.pix_payload,
+    pixImage: row.pix_image || null,
+    pixExpiration: row.pix_expiration,
+    bankSlipUrl: row.bank_slip_url,
+    bankSlipLine: row.bank_slip_line,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+
+function todayInSaoPaulo(offsetDays = 0) {
+  return new Date(Date.now() + offsetDays * 86400000 - 3 * 3600000).toISOString().slice(0, 10);
+}
+
+function formatDate(date) {
+  return String(date || "").split("-").reverse().join("/");
+}
+
+async function loadBookingByToken(env, token) {
+  if (!token) return null;
+  return env.DB.prepare("SELECT * FROM bookings WHERE hold_token_hash = ?1 LIMIT 1").bind(await sha256Hex(token)).first();
+}
+
+async function updateTransactionStatus(env, row, status) {
+  const updatedAt = now();
+  await env.DB.prepare("UPDATE payment_transactions SET status = ?1, updated_at = ?2 WHERE id = ?3").bind(status, updatedAt, row.id).run();
+  if (status === "approved") await confirmBooking(env, row.booking_code, { paid: true });
+  return status;
+}
+
+/** Consulta o Asaas para não depender exclusivamente do webhook. */
+async function reconcileBooking(env, booking, { force = false } = {}) {
+  const result = await env.DB.prepare("SELECT * FROM payment_transactions WHERE booking_code = ?1 AND status = 'pending'").bind(booking.code).all();
+  for (const row of result.results || []) {
+    if (!row.provider_payment_id) continue;
+    const lastCheck = Date.parse(row.updated_at || row.created_at || 0);
+    if (!force && Number.isFinite(lastCheck) && Date.now() - lastCheck < 8000) continue;
+    try {
+      const payment = await asaasRequest(env, `/payments/${encodeURIComponent(row.provider_payment_id)}`, { method: "GET" });
+      const status = mapAsaasPaymentStatus(payment?.status);
+      if (status !== row.status) await updateTransactionStatus(env, row, status);
+    } catch (cause) {
+      console.log(`[asaas] reconciliação ignorada para ${row.id}: ${cause instanceof Error ? cause.message : "erro"}`);
+    }
+  }
 }
 
 export async function onRequestGet({ request, env }) {
   if (!env.DB) return error("Banco não configurado.", 503);
   const url = new URL(request.url);
+  const token = String(url.searchParams.get("token") || "").trim();
   const code = String(url.searchParams.get("code") || "").trim().toUpperCase();
   const phone = normalizePhone(url.searchParams.get("phone"));
-  if (!code || phone.length < 10) return error("Informe o código e o WhatsApp do agendamento.");
-  const booking = await env.DB.prepare("SELECT code FROM bookings WHERE code = ?1 AND phone = ?2 LIMIT 1").bind(code, phone).first();
-  if (!booking) return error("Agendamento não encontrado.", 404);
-  const result = await env.DB.prepare("SELECT * FROM payment_transactions WHERE booking_code = ?1 ORDER BY created_at DESC").bind(code).all();
-  return json({ configured: paymentConfig(env).configured, transactions: (result.results || []).map(safeTransaction) });
+  const force = url.searchParams.get("refresh") === "1";
+
+  const booking = token
+    ? await loadBookingByToken(env, token)
+    : code && phone.length >= 10
+      ? await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 AND phone = ?2 LIMIT 1").bind(code, phone).first()
+      : null;
+  if (!booking) return error("Pedido de reserva não encontrado.", 404);
+
+  if (booking.status === "awaiting_payment" && asaasConfig(env).configured) await reconcileBooking(env, booking, { force });
+
+  const fresh = await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 LIMIT 1").bind(booking.code).first();
+  const result = await env.DB.prepare("SELECT * FROM payment_transactions WHERE booking_code = ?1 ORDER BY created_at DESC").bind(booking.code).all();
+  const confirmed = fresh.status === "confirmed" || fresh.status === "payment_review";
+  return json({
+    status: fresh.status,
+    paymentStatus: fresh.payment_status,
+    expiresAt: fresh.hold_expires_at || null,
+    paid: fresh.payment_status === "paid",
+    confirmed,
+    booking: confirmed ? publicBooking(fresh) : null,
+    configured: asaasConfig(env).configured,
+    environment: asaasConfig(env).environment,
+    transactions: (result.results || []).map(safeTransaction),
+  });
 }
 
 export async function onRequestPost({ request, env }) {
   if (!env.DB) return error("Banco não configurado.", 503);
-  if (!paymentConfig(env).configured) return error("O gateway de pagamentos ainda não foi configurado no Cloudflare.", 503);
   const body = await readJson(request);
-  const code = String(body?.code || "").trim().toUpperCase();
-  const phone = normalizePhone(body?.phone);
-  const method = String(body?.method || "").toUpperCase();
+  const token = String(body?.token || "").trim();
+  const method = String(body?.method || "PIX").toUpperCase();
   const installments = Math.min(4, Math.max(1, Number(body?.installments) || 1));
-  if (!code || phone.length < 10 || !methods.has(method)) return error("Informe o agendamento e uma forma de pagamento válida.");
+  if (!token || !methods.has(method)) return error("Informe o pedido de reserva e uma forma de pagamento válida.");
   if (method !== "CREDIT_CARD" && installments !== 1) return error("Parcelamento está disponível somente para cartão de crédito.");
-  const booking = await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 AND phone = ?2 LIMIT 1").bind(code, phone).first();
-  if (!booking) return error("Agendamento não encontrado.", 404);
-  if (booking.status === "cancelled") return error("Este agendamento está cancelado.");
-  const existing = await env.DB.prepare("SELECT * FROM payment_transactions WHERE booking_code = ?1 AND method = ?2 AND status IN ('pending','approved') ORDER BY created_at DESC LIMIT 1").bind(code, method).first();
-  if (existing) return json({ transaction: safeTransaction(existing) });
+
+  const booking = await loadBookingByToken(env, token);
+  if (!booking) return error("Pedido de reserva não encontrado. Faça o agendamento novamente.", 404);
+  if (booking.status === "confirmed" || booking.status === "payment_review") return json({ paid: true, booking: publicBooking(booking) });
+  if (booking.status !== "awaiting_payment") return error("O prazo deste pedido expirou. Faça um novo agendamento.", 410);
+  if (booking.hold_expires_at && Date.parse(booking.hold_expires_at) <= Date.now()) return error("O prazo de pagamento expirou. Faça um novo agendamento.", 410);
+
+  const config = asaasConfig(env);
+  if (!config.configured) {
+    const diagnosis = new AsaasError({ source: "config", code: "access_token_not_found", description: "ASAAS_API_KEY não configurada" }).toPublic();
+    return json({ error: diagnosis.message, code: diagnosis.code, diagnosis: diagnosis.diagnosis, whatsapp: "https://wa.me/5511933753207" }, 503);
+  }
+
+  const existing = await env.DB.prepare("SELECT * FROM payment_transactions WHERE booking_code = ?1 AND method = ?2 AND status = 'pending' AND installments = ?3 ORDER BY created_at DESC LIMIT 1")
+    .bind(booking.code, method, installments)
+    .first();
+  if (existing) {
+    if (method === "PIX" && !existing.pix_payload) {
+      try {
+        const pix = await asaasRequest(env, `/payments/${encodeURIComponent(existing.provider_payment_id)}/pixQrCode`, { method: "GET" });
+        await env.DB.prepare("UPDATE payment_transactions SET pix_payload = ?1, pix_image = ?2, pix_expiration = ?3, updated_at = ?4 WHERE id = ?5")
+          .bind(pix?.payload || null, pix?.encodedImage || null, pix?.expirationDate || null, now(), existing.id)
+          .run();
+        const refreshed = await env.DB.prepare("SELECT * FROM payment_transactions WHERE id = ?1").bind(existing.id).first();
+        return json({ transaction: safeTransaction(refreshed), paid: false });
+      } catch {
+        /* segue para criar uma nova cobrança */
+      }
+    } else {
+      return json({ transaction: safeTransaction(existing), paid: false });
+    }
+  }
+
+  const times = bookingTimes(booking);
+  const amountCents = Number(booking.total_cents);
+  const value = (amountCents / 100).toFixed(2);
 
   try {
-    const customer = await asaasRequest(env, "/customers", { method: "POST", body: JSON.stringify({ name: booking.customer_name, mobilePhone: phone, externalReference: `diniz-${code}` }) });
-    const externalReference = `${code}-${method}-${Date.now()}`;
-    const paymentBody = { customer: customer.id, billingType: method, value: (booking.deposit_cents / 100).toFixed(2), dueDate: dueDate(), description: `Sinal Diniz Sitter · ${booking.service_label}`, externalReference };
-    if (method === "CREDIT_CARD" && installments > 1) { delete paymentBody.value; paymentBody.installmentCount = installments; paymentBody.totalValue = (booking.deposit_cents / 100).toFixed(2); }
-    const payment = await asaasRequest(env, "/payments", { method: "POST", body: JSON.stringify(paymentBody) });
+    let customerId = null;
+    const previous = await env.DB.prepare("SELECT provider_customer_id FROM payment_transactions WHERE booking_code = ?1 AND provider_customer_id IS NOT NULL ORDER BY created_at DESC LIMIT 1").bind(booking.code).first();
+    if (previous?.provider_customer_id) {
+      customerId = previous.provider_customer_id;
+    } else {
+      const customer = await asaasRequest(env, "/customers", {
+        method: "POST",
+        body: { name: booking.customer_name, mobilePhone: booking.phone, externalReference: `diniz-${booking.code}` },
+      });
+      customerId = customer.id;
+    }
+
+    const externalReference = `${booking.code}-${method}-${Date.now()}`;
+    const description = `Diniz Sitter · ${booking.service_label} · ${formatDate(booking.appointment_date)} ${times.join(", ")}`;
+    const paymentBody = {
+      customer: customerId,
+      billingType: method,
+      dueDate: method === "PIX" ? todayInSaoPaulo() : todayInSaoPaulo(1),
+      description: description.slice(0, 500),
+      externalReference,
+    };
+    if (method === "CREDIT_CARD" && installments > 1) {
+      paymentBody.installmentCount = installments;
+      paymentBody.totalValue = Number(value);
+    } else {
+      paymentBody.value = Number(value);
+    }
+
+    const payment = await asaasRequest(env, "/payments", { method: "POST", body: paymentBody });
+
     let pix = null;
-    if (method === "PIX") pix = await pixDetails(env, payment.id);
+    if (method === "PIX") {
+      try {
+        pix = await asaasRequest(env, `/payments/${encodeURIComponent(payment.id)}/pixQrCode`, { method: "GET" });
+      } catch (cause) {
+        console.log(`[asaas] QR Code PIX indisponível para ${payment.id}: ${cause instanceof Error ? cause.message : "erro"}`);
+      }
+    }
+
     const createdAt = now();
     const id = crypto.randomUUID();
-    await env.DB.prepare("INSERT INTO payment_transactions (id, booking_code, provider, provider_payment_id, provider_customer_id, method, installments, amount_cents, status, invoice_url, pix_payload, pix_expiration, bank_slip_url, bank_slip_line, external_reference, created_at, updated_at) VALUES (?1, ?2, 'asaas', ?3, ?4, ?5, ?6, ?7, 'pending', ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14)").bind(id, code, payment.id, customer.id, method, installments, booking.deposit_cents, payment.invoiceUrl || null, pix?.payload || null, pix?.expirationDate || null, payment.bankSlipUrl || null, payment.identificationField || payment.nossoNumero || null, externalReference, createdAt).run();
+    await env.DB.prepare(
+      `INSERT INTO payment_transactions (id, booking_code, provider, provider_payment_id, provider_customer_id, method, installments, amount_cents, status, invoice_url, pix_payload, pix_image, pix_expiration, bank_slip_url, bank_slip_line, external_reference, created_at, updated_at)
+       VALUES (?1, ?2, 'asaas', ?3, ?4, ?5, ?6, ?7, 'pending', ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?15)`,
+    )
+      .bind(
+        id,
+        booking.code,
+        payment.id,
+        customerId,
+        method,
+        installments,
+        amountCents,
+        payment.invoiceUrl || null,
+        pix?.payload || null,
+        pix?.encodedImage || null,
+        pix?.expirationDate || null,
+        payment.bankSlipUrl || null,
+        payment.identificationField || payment.nossoNumero || null,
+        externalReference,
+        createdAt,
+      )
+      .run();
+
     const row = await env.DB.prepare("SELECT * FROM payment_transactions WHERE id = ?1").bind(id).first();
-    return json({ transaction: safeTransaction(row) }, 201);
+    return json({ transaction: safeTransaction(row), paid: false }, 201);
   } catch (cause) {
+    if (cause instanceof AsaasError) {
+      const publicError = cause.toPublic();
+      return json({ error: publicError.message, code: publicError.code, status: publicError.status, diagnosis: publicError.diagnosis }, 502);
+    }
     return error(cause instanceof Error ? cause.message : "Não foi possível criar a cobrança.", 502);
   }
 }

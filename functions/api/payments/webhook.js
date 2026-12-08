@@ -1,4 +1,4 @@
-import { error, json, now, paymentStatusFromAsaas, readJson } from "../_lib.js";
+import { confirmBooking, error, json, now, paymentStatusFromAsaas, readJson } from "../_lib.js";
 
 export async function onRequestPost({ request, env }) {
   const expected = String(env.ASAAS_WEBHOOK_TOKEN || "");
@@ -15,9 +15,10 @@ export async function onRequestPost({ request, env }) {
   const status = paymentStatusFromAsaas(event, payment);
   const updatedAt = now();
   await env.DB.prepare("UPDATE payment_transactions SET status = ?1, last_event_id = ?2, updated_at = ?3 WHERE id = ?4").bind(status, eventId, updatedAt, row.id).run();
-  if (["approved", "refused", "expired", "cancelled", "refunded"].includes(status)) {
-    const bookingStatus = status === "approved" ? "confirmed" : status === "refunded" ? "refund_pending" : "pending_payment";
-    await env.DB.prepare("UPDATE bookings SET payment_status = ?1, status = ?2, updated_at = ?3 WHERE code = ?4").bind(status === "approved" ? "paid" : status, bookingStatus, updatedAt, row.booking_code).run();
+  if (status === "approved") {
+    await confirmBooking(env, row.booking_code, { paid: true });
+  } else if (["refused", "expired", "cancelled", "refunded", "refund_pending"].includes(status)) {
+    await env.DB.prepare("UPDATE bookings SET payment_status = ?1, updated_at = ?2 WHERE code = ?3 AND status = 'awaiting_payment'").bind(status, updatedAt, row.booking_code).run();
   }
   return json({ received: true });
 }
