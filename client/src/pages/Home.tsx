@@ -37,7 +37,7 @@ export default function Home() {
   const [pixPayload, setPixPayload] = useState("");
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [lookup, setLookup] = useState({ code: "", phone: "" });
-  const [foundBooking, setFoundBooking] = useState<Booking | null>(null);
+  const [foundBookings, setFoundBookings] = useState<Booking[]>([]);
   const [cancelNotice, setCancelNotice] = useState("");
   const [services, setServices] = useState(defaultServices);
   const [paymentTransaction, setPaymentTransaction] = useState<PaymentTransaction | null>(null);
@@ -76,22 +76,22 @@ export default function Home() {
   }
 
   async function findBooking(event: React.FormEvent) {
-    event.preventDefault(); setCancelNotice(""); setFoundBooking(null);
-    const response = await fetch(`/api/bookings?code=${encodeURIComponent(lookup.code)}&phone=${encodeURIComponent(lookup.phone)}`);
+    event.preventDefault(); setCancelNotice(""); setFoundBookings([]);
+    const response = await fetch(`/api/bookings?phone=${encodeURIComponent(lookup.phone)}`);
     const data = await response.json();
-    if (!response.ok) return setCancelNotice(data.error || "Agendamento não encontrado.");
-    setFoundBooking(data.booking);
+    if (!response.ok) return setCancelNotice(data.error || "Nenhum agendamento encontrado.");
+    if (!data.bookings?.length) return setCancelNotice("Nenhum agendamento encontrado para este WhatsApp.");
+    setFoundBookings(data.bookings);
   }
 
-  async function cancelBooking() {
-    if (!foundBooking) return;
-    const response = await fetch("/api/bookings", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(lookup) });
+  async function cancelBooking(item: Booking) {
+    const response = await fetch("/api/bookings", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: item.code, phone: lookup.phone }) });
     const data = await response.json();
     setCancelNotice(data.error || data.message || "Agendamento atualizado.");
-    if (response.ok) setFoundBooking(data.booking);
+    if (response.ok) setFoundBookings(current => current.map(booking => booking.code === item.code ? data.booking : booking));
   }
 
-  const cancellationPanel = <section className="customer-area section-pad" id="meus-agendamentos"><div><p className="eyebrow">Área do cliente</p><h2>Meus <em>agendamentos.</em></h2><p>Consulte ou cancele uma reserva usando o código da confirmação e o mesmo WhatsApp informado no cadastro.</p></div><div className="customer-card"><form onSubmit={findBooking} className="form-grid"><label>Código da reserva<input value={lookup.code} onChange={e => setLookup({ ...lookup, code: e.target.value.toUpperCase() })} placeholder="DS-XXXXXXXX" required /></label><label>WhatsApp<input value={lookup.phone} onChange={e => setLookup({ ...lookup, phone: e.target.value })} placeholder="(11) 99999-9999" required /></label><button className="button full wide" type="submit">Consultar reserva <span>→</span></button></form>{foundBooking && <div className="lookup-result"><b>{foundBooking.code} · {foundBooking.petName}</b><span>{foundBooking.serviceLabel} · {foundBooking.appointmentDate.split("-").reverse().join("/")} às {foundBooking.appointmentTime}</span><span className={`status ${foundBooking.status === "cancelled" ? "pending" : "confirmed"}`}>{foundBooking.status === "cancelled" ? "Cancelado" : foundBooking.status === "confirmed" ? "Confirmado" : "Aguardando sinal"}</span>{foundBooking.status !== "cancelled" && <button type="button" className="outline-button" onClick={cancelBooking}>Cancelar este agendamento</button>}</div>}{cancelNotice && <p className="inline-notice">{cancelNotice}</p>}</div></section>;
+  const cancellationPanel = <section className="customer-area section-pad" id="meus-agendamentos"><div><p className="eyebrow">Área do cliente</p><h2>Meus <em>agendamentos.</em></h2><p>Informe o WhatsApp usado no cadastro para consultar todos os seus agendamentos.</p></div><div className="customer-card"><form onSubmit={findBooking} className="form-grid"><label className="wide">WhatsApp usado no cadastro<input value={lookup.phone} onChange={e => setLookup({ ...lookup, phone: e.target.value })} placeholder="(11) 99999-9999" required /></label><button className="button full wide" type="submit">Ver meus agendamentos <span>→</span></button></form>{foundBookings.length > 0 && <div className="lookup-results"><b>{foundBookings.length} agendamento(s) encontrado(s)</b>{foundBookings.map(item => <div className="lookup-result" key={item.code}><b>{item.code} · {item.petName}</b><span>{item.serviceLabel} · {item.appointmentDate.split("-").reverse().join("/")} às {item.appointmentTime}</span><span className={`status ${item.status === "cancelled" ? "pending" : "confirmed"}`}>{item.status === "cancelled" ? "Cancelado" : item.status === "confirmed" ? "Confirmado" : "Aguardando sinal"}</span>{item.status !== "cancelled" && <button type="button" className="outline-button" onClick={() => cancelBooking(item)}>Cancelar este agendamento</button>}</div>)}</div>}{cancelNotice && <p className="inline-notice">{cancelNotice}</p>}</div></section>;
 
   return <div className="site-shell">
     <header className="topbar"><a className="brand" href="#inicio" aria-label="Diniz Sitter início"><span className="brand-mark"><PawPrint size={19} /></span><span>Diniz <b>Sitter</b></span></a><nav className={mobileOpen ? "nav-links open" : "nav-links"}><a href="#inicio" onClick={() => setMobileOpen(false)}>Início</a><a href="#servicos" onClick={() => setMobileOpen(false)}>Serviços</a><a href="#agendamento" onClick={() => setMobileOpen(false)}>Agendamento</a><a href="#sobre" onClick={() => setMobileOpen(false)}>Sobre mim</a><a href="#duvidas" onClick={() => setMobileOpen(false)}>Dúvidas</a><a href="#contato" onClick={() => setMobileOpen(false)}>Contato</a><a href="/meus-agendamentos" onClick={() => setMobileOpen(false)}>Minhas reservas</a></nav><div className="top-actions"><a className="button button-small" href="#agendamento">Agendar <span>↗</span></a><button className="menu-button" onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? <X size={20} /> : <Menu size={20} />}</button></div></header>

@@ -9,7 +9,11 @@ export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const code = String(url.searchParams.get("code") || "").trim().toUpperCase();
   const phone = normalizePhone(url.searchParams.get("phone"));
-  if (!code || phone.length < 10) return error("Informe o código e o WhatsApp usado no agendamento.");
+  if (phone.length < 10) return error("Informe o WhatsApp usado no agendamento.");
+  if (!code) {
+    const result = await env.DB.prepare("SELECT * FROM bookings WHERE phone = ?1 ORDER BY appointment_date DESC, appointment_time DESC, created_at DESC LIMIT 100").bind(phone).all();
+    return json({ bookings: (result.results || []).map(publicBooking) });
+  }
   const row = await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 AND phone = ?2 LIMIT 1").bind(code, phone).first();
   if (!row) return error("Não encontramos um agendamento com esses dados.", 404);
   return json({ booking: publicBooking(row) });
