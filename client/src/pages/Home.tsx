@@ -3,7 +3,7 @@ import QRCode from "qrcode";
 import { useLocation } from "wouter";
 import { CalendarDays, Check, ChevronDown, Clock3, Heart, Instagram, MapPin, Menu, MessageCircle, PawPrint, ShieldCheck, Sparkles, Star, X } from "lucide-react";
 
-const services = [
+const defaultServices = [
   { id: "viagem", title: "Visita domiciliar", tag: "Para viagens", price: 49, duration: 60, desc: "Alimentação, água, higiene, companhia e fotos do seu pet." },
   { id: "pos", title: "Pós-operatório", tag: "Cuidado especial", price: 54, duration: 60, desc: "Acompanhamento atento seguindo as orientações do veterinário." },
   { id: "fluido", title: "Fluído", tag: "Atendimento pontual", price: 20, duration: 30, desc: "Um cuidado rápido e delicado para manter a rotina do animal." },
@@ -38,9 +38,11 @@ export default function Home() {
   const [lookup, setLookup] = useState({ code: "", phone: "" });
   const [foundBooking, setFoundBooking] = useState<Booking | null>(null);
   const [cancelNotice, setCancelNotice] = useState("");
+  const [services, setServices] = useState(defaultServices);
 
-  const total = useMemo(() => selected.reduce((sum, id) => sum + (services.find(s => s.id === id)?.price ?? 0), 0) * quantity, [selected, quantity]);
-  const duration = useMemo(() => selected.reduce((sum, id) => sum + (services.find(s => s.id === id)?.duration ?? 0), 0), [selected]);
+  useEffect(() => { fetch("/api/settings").then(response => response.ok ? response.json() : null).then(data => { if (data?.services) setServices(current => current.map(service => { const updated = data.services.find((item: { id: string }) => item.id === service.id); return updated ? { ...service, price: updated.priceCents / 100, duration: updated.duration } : service; })); }).catch(() => undefined); }, []);
+  const total = useMemo(() => selected.reduce((sum, id) => sum + (services.find(s => s.id === id)?.price ?? 0), 0) * quantity, [selected, quantity, services]);
+  const duration = useMemo(() => selected.reduce((sum, id) => sum + (services.find(s => s.id === id)?.duration ?? 0), 0), [selected, services]);
   const toggleService = (id: string) => setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   useEffect(() => { if (pixPayload) QRCode.toDataURL(pixPayload, { width: 230, margin: 1, color: { dark: "#392b2d", light: "#ffffff" } }).then(setQrDataUrl).catch(() => setQrDataUrl("")); }, [pixPayload]);
 

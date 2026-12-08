@@ -8,6 +8,8 @@ export const SERVICES = {
   banho: { title: "Banho", priceCents: 2000, duration: 60 },
 };
 
+export const SERVICE_CATALOG = Object.entries(SERVICES).map(([id, service]) => ({ id, ...service }));
+
 export function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -133,6 +135,26 @@ export async function savePrivateSetting(env, key, value) {
   if (!env.DB || !env.DATA_ENCRYPTION_KEY) throw new Error("Banco ou chave de cifragem não configurados");
   const encrypted = await encryptText(value, env.DATA_ENCRYPTION_KEY);
   await env.DB.prepare("INSERT INTO private_settings (key, encrypted_value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(key) DO UPDATE SET encrypted_value = excluded.encrypted_value, updated_at = excluded.updated_at").bind(key, encrypted, now()).run();
+}
+
+export async function configuredServices(env) {
+  const raw = await privateSetting(env, "service_catalog");
+  if (!raw) return SERVICES;
+  try {
+    const entries = JSON.parse(raw);
+    const result = {};
+    for (const item of entries) {
+      if (!SERVICES[item.id]) continue;
+      const priceCents = Math.round(Number(item.priceCents));
+      const duration = Math.round(Number(item.duration));
+      if (priceCents >= 0 && priceCents <= 1000000 && [30, 60, 90, 120].includes(duration)) {
+        result[item.id] = { title: SERVICES[item.id].title, priceCents, duration };
+      }
+    }
+    return Object.keys(result).length ? result : SERVICES;
+  } catch {
+    return SERVICES;
+  }
 }
 
 function tlv(tag, value) {

@@ -1,4 +1,4 @@
-import { SERVICES, bookingCode, error, isAdmin, json, normalizePhone, now, pixPayload, privateSetting, randomToken, readJson, safeBooking } from "./_lib.js";
+import { bookingCode, configuredServices, error, json, normalizePhone, now, pixPayload, privateSetting, randomToken, readJson, safeBooking } from "./_lib.js";
 
 function publicBooking(row, paymentPayload) {
   return { ...safeBooking(row), pixPayload: paymentPayload || null };
@@ -30,7 +30,8 @@ export async function onRequestPost({ request, env }) {
   const ids = Array.isArray(body.services) ? [...new Set(body.services.map(String))] : [];
   if (!customerName || phone.length < 10 || !petName || !petType || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time) || !ids.length) return error("Preencha nome, WhatsApp, pet, tipo de animal, serviço, data e horário.");
 
-  const selected = ids.map((id) => SERVICES[id]).filter(Boolean);
+  const services = await configuredServices(env);
+  const selected = ids.map((id) => services[id]).filter(Boolean);
   if (selected.length !== ids.length) return error("Um dos serviços selecionados não está disponível.");
   const requestedDate = new Date(`${date}T${time}:00-03:00`);
   if (Number.isNaN(requestedDate.getTime()) || requestedDate.getTime() < Date.now() - 5 * 60 * 1000) return error("Escolha uma data e horário futuros.");
