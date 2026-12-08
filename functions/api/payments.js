@@ -229,7 +229,9 @@ export async function onRequestPost({ request, env }) {
   } catch (cause) {
     if (cause instanceof AsaasError) {
       const publicError = cause.toPublic();
-      return json({ error: publicError.message, code: publicError.code, status: publicError.status, diagnosis: publicError.diagnosis }, 502);
+      // Erros de validação do Asaas (4xx) não são falhas do nosso servidor: devolve 4xx para o cliente.
+      const httpStatus = publicError.status >= 400 && publicError.status < 500 ? publicError.status : 502;
+      return json({ error: publicError.message, code: publicError.code, status: publicError.status, diagnosis: publicError.diagnosis }, httpStatus);
     }
     return error(cause instanceof Error ? cause.message : "Não foi possível criar a cobrança.", 502);
   }
