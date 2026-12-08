@@ -280,6 +280,16 @@ const ASAAS_ERROR_GUIDE = {
     message: "O Asaas recusou a chave: ela não existe mais, foi desativada, expirou por inatividade (3 meses desabilitam e 6 meses expiram) ou foi excluída.",
     action: "Gere uma nova chave de API em Asaas → Integrações → Chaves de API (ambiente Produção) e atualize o secret ASAAS_API_KEY no Cloudflare.",
   },
+  invalid_billingtype: {
+    title: "Meio de pagamento indisponível",
+    message: "O Asaas recusou o meio escolhido. O PIX, por exemplo, só funciona depois que a conta é aprovada no Asaas.",
+    action: "Conclua a aprovação da conta no Asaas (Minha conta → Verificação) ou escolha cartão de crédito ou boleto.",
+  },
+  invalid_value: {
+    title: "Valor fora do permitido",
+    message: "O Asaas exige valor mínimo de R$ 5,00 para boleto e cartão.",
+    action: "Ajuste o valor do serviço no painel Serviços e valores.",
+  },
   network_error: {
     title: "Falha de rede até o Asaas",
     message: "O backend não conseguiu completar a conexão com api.asaas.com.",

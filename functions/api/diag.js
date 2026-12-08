@@ -25,7 +25,7 @@ async function flowProbe(env) {
     for (const method of ["PIX", "BOLETO", "CREDIT_CARD"]) {
       let paymentId = null;
       try {
-        const payment = await asaasRequest(env, "/payments", { method: "POST", body: { customer: customerId, billingType: method, value: 1, dueDate: today, description: "Teste temporario de integracao", externalReference: `diniz-diag-${method}-${Date.now()}` } });
+        const payment = await asaasRequest(env, "/payments", { method: "POST", body: { customer: customerId, billingType: method, value: 6, dueDate: today, description: "Teste temporario de integracao", externalReference: `diniz-diag-${method}-${Date.now()}` } });
         paymentId = payment.id;
         const entry = { created: true, status: payment.status, invoiceUrl: Boolean(payment.invoiceUrl), bankSlipUrl: Boolean(payment.bankSlipUrl) };
         if (method === "PIX") {
