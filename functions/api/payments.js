@@ -155,10 +155,20 @@ export async function onRequestPost({ request, env }) {
     if (previous?.provider_customer_id) {
       customerId = previous.provider_customer_id;
     } else {
-      const customer = await asaasRequest(env, "/customers", {
-        method: "POST",
-        body: { name: booking.customer_name, mobilePhone: booking.phone, externalReference: `diniz-${booking.code}` },
-      });
+      let customer;
+      try {
+        customer = await asaasRequest(env, "/customers", {
+          method: "POST",
+          body: { name: booking.customer_name, mobilePhone: booking.phone, externalReference: `diniz-${booking.code}` },
+        });
+      } catch (cause) {
+        // O Asaas valida o celular e pode recusar números de teste; nesse caso o cadastro segue sem telefone.
+        if (!(cause instanceof AsaasError) || !["invalid_mobilePhone", "invalid_phone"].includes(cause.code)) throw cause;
+        customer = await asaasRequest(env, "/customers", {
+          method: "POST",
+          body: { name: booking.customer_name, externalReference: `diniz-${booking.code}` },
+        });
+      }
       customerId = customer.id;
     }
 

@@ -20,9 +20,16 @@ async function flowProbe(env) {
   let customerId = null;
   let paymentId = null;
   try {
-    const customer = await asaasRequest(env, "/customers", { method: "POST", body: { name: "Teste Integracao Diniz Sitter", mobilePhone: "11999999999", externalReference: "diniz-diag-temp" } });
+    let customer;
+    try {
+      customer = await asaasRequest(env, "/customers", { method: "POST", body: { name: "Teste Integracao Diniz Sitter", mobilePhone: "11987654321", externalReference: "diniz-diag-temp" } });
+      result.customer = "criado com celular";
+    } catch (phoneCause) {
+      result.customerPhoneError = phoneCause instanceof AsaasError ? phoneCause.code : "erro";
+      customer = await asaasRequest(env, "/customers", { method: "POST", body: { name: "Teste Integracao Diniz Sitter", externalReference: "diniz-diag-temp" } });
+      result.customer = "criado sem celular";
+    }
     customerId = customer.id;
-    result.customer = "criado";
     const payment = await asaasRequest(env, "/payments", { method: "POST", body: { customer: customerId, billingType: "PIX", value: 1, dueDate: today, description: "Teste temporario de integracao", externalReference: `diniz-diag-${Date.now()}` } });
     paymentId = payment.id;
     result.payment = { id: payment.id, status: payment.status, value: payment.value, billingType: payment.billingType, invoiceUrl: Boolean(payment.invoiceUrl) };
