@@ -1,34 +1,23 @@
-# Pet Amor — plano de implementação
+# Diniz Sitter — plano operacional
 
-## Direção do produto
+## Produto
 
-A prévia será uma plataforma de Pet Sitter focada em agendamento simples para cães, gatos e pássaros, com uma área pública acolhedora e um painel administrativo operacional. O escopo desta entrega prioriza a experiência visual e o fluxo navegável completo; a integração de cobrança PIX ficará preparada para receber um provedor de pagamentos no servidor, sem dados bancários no frontend.
+A Diniz Sitter é uma plataforma de Pet Sitter da Mariana para cães, gatos e pássaros em Osasco e região. A identidade mantém rosa, creme e vinho, mas a experiência deixa de ser apenas demonstrativa: agendamentos são persistidos no Cloudflare D1, o cliente pode consultar/cancelar a reserva e Mariana pode cancelar ou confirmar o sinal no painel `/admin`.
 
-## Design
+## Segurança e pagamentos
 
-- **Movimento:** editorial pet-care com referência a interiores suaves, fotografia calorosa e cartões com cantos generosos.
-- **Princípios:** acolhimento sem infantilização, leitura rápida no celular, transparência de preço e confiança operacional.
-- **Filosofia de cor:** rosa blush e creme criam segurança e proximidade; vinho profundo dá contraste, autoridade e ação.
-- **Paradigma de layout:** hero assimétrico com imagem em moldura orgânica, seguido por faixas de conteúdo e uma agenda em painel lateral, evitando uma grade rígida centralizada.
-- **Assinaturas:** selo circular “cuidado com formação”, pequenos marcadores de patinha, e cards com bordas vinho muito discretas.
-- **Interação:** cada ação mostra o próximo passo e o impacto no valor; escolhas de serviço atualizam o resumo imediatamente.
-- **Animação:** entradas suaves de 200–350ms, hover com elevação sutil e seleção de agenda com mudança de cor clara; sem movimentos decorativos constantes.
-- **Tipografia:** Fraunces para títulos acolhedores e DM Sans para interface, números e textos longos.
-- **Essência:** cuidado profissional que deixa o tutor tranquilo quando precisa ficar longe. Personalidade: carinhosa, organizada, responsável.
-- **Voz:** direta, calma e humana. Exemplos: “Seu pet fica bem cuidado. Você fica tranquilo.” / “Escolha um horário e deixe o resto com a gente.”
-- **Marca:** wordmark “Pet Amor” com coração-patinha desenhado em linha simples.
-- **Cor proprietária:** vinho ameixa #7B334B.
+O painel `/admin` exige sessão HttpOnly assinada. A senha inicial e os segredos criptográficos vivem somente como secrets do Cloudflare Pages. A chave PIX é digitada exclusivamente no painel, enviada por HTTPS, cifrada no servidor com AES-GCM antes de ser salva no D1 e nunca entra no bundle público. No checkout, o servidor gera o payload PIX do sinal; o QR Code e o copia-e-cola são exibidos ao próprio pagador porque isso é necessário para efetuar a transferência. O status de pagamento só deve ser marcado como pago pela Mariana após conferência do extrato; confirmação bancária automática exigirá um provedor com webhook.
 
-## Arquitetura
+## Arquitetura publicada
 
-- `client/src/pages/Home.tsx`: home, serviços, sobre, dúvidas, contato e fluxo de agendamento em etapas.
-- `client/src/pages/Admin.tsx`: dashboard, serviços, agenda, conteúdos e configuração segura de pagamento.
-- `client/src/App.tsx`: rotas públicas e protegidas da prévia.
-- `client/src/index.css`: tokens visuais, responsividade e componentes de apoio.
-- `drizzle/schema.ts`: base preparada para usuários e futuros registros de clientes, animais, agendamentos e pagamentos.
-- `server/routers.ts`: ponto de extensão para persistência, disponibilidade e webhook do provedor.
-- `public/manus-routes.json`: manifesto de rotas para o preview.
+- `client/src/pages/Home.tsx`: marca Diniz Sitter, fluxo de reserva, QR PIX retornado pelo servidor e área `/meus-agendamentos`.
+- `client/src/pages/Admin.tsx`: login, agenda real, cancelamento, confirmação de pagamento e configuração cifrada de PIX.
+- `functions/api/_lib.js`: sessões, cifragem, validação, geração do payload PIX e helpers D1.
+- `functions/api/bookings.js`: criação, consulta e cancelamento do cliente.
+- `functions/api/admin/*`: autenticação e operações exclusivas da Mariana.
+- `db/schema.sql`: tabelas D1 de reservas, configurações privadas e auditoria.
+- Cloudflare Pages: origem GitHub `Lfrazatto/Sitter-Diniz`, build `pnpm build`, saída `dist/public`, binding D1 `DB`.
 
-## Segurança de pagamento
+## Limites assumidos
 
-A administradora não deve digitar chave PIX, senha bancária ou cartão em código. A aba financeira explica que a conta deve ser conectada a um provedor (por exemplo, Stripe/Mercado Pago/Pagar.me) usando credenciais protegidas no servidor. O QR Code real deve ser criado pela API do provedor para cada cobrança, com webhook de confirmação; a prévia usa um estado demonstrativo claramente rotulado e não promete transferência real.
+A chave PIX direta gera uma transferência para a conta vinculada, mas não fornece confirmação automática de pagamento. A confirmação automática deve ser adicionada depois com um provedor/conta que ofereça API Pix e webhook; nenhuma credencial bancária é inventada ou armazenada no código.
