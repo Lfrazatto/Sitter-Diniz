@@ -34,7 +34,7 @@ export async function onRequestPut({ request, env }) {
     pixResult = { pixConfigured: true, pixKeyMasked: mask(key), pixKeyType: keyType, receiverName, city };
   }
   if (hasServicesUpdate) {
-    const allowed = new Set(Object.keys((await configuredServices(env))));
+    const allowed = new Set(SERVICE_CATALOG.map((service) => service.id));
     const services = body.services.map((item) => {
       const id = String(item?.id || "");
       const priceCents = Math.round(Number(item?.priceCents));

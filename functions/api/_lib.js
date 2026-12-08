@@ -6,6 +6,12 @@ export const SERVICES = {
   pos: { title: "Pós-operatório", priceCents: 5400, duration: 60 },
   fluido: { title: "Fluído", priceCents: 2000, duration: 30 },
   banho: { title: "Banho", priceCents: 2000, duration: 60 },
+  alimentacao: { title: "Alimentação e hidratação", priceCents: 2500, duration: 60 },
+  higiene: { title: "Higiene e limpeza", priceCents: 2500, duration: 60 },
+  carinho: { title: "Carinho e interação", priceCents: 2500, duration: 60 },
+  passeios: { title: "Passeios e atividades", priceCents: 3500, duration: 60 },
+  especiais: { title: "Cuidados especiais", priceCents: 4500, duration: 60 },
+  residencia: { title: "Cuidados com a residência", priceCents: 2000, duration: 30 },
 };
 
 export const SERVICE_CATALOG = Object.entries(SERVICES).map(([id, service]) => ({ id, ...service }));
@@ -142,7 +148,7 @@ export async function configuredServices(env) {
   if (!raw) return SERVICES;
   try {
     const entries = JSON.parse(raw);
-    const result = {};
+    const result = { ...SERVICES };
     for (const item of entries) {
       if (!SERVICES[item.id]) continue;
       const priceCents = Math.round(Number(item.priceCents));
@@ -151,7 +157,7 @@ export async function configuredServices(env) {
         result[item.id] = { title: SERVICES[item.id].title, priceCents, duration };
       }
     }
-    return Object.keys(result).length ? result : SERVICES;
+    return result;
   } catch {
     return SERVICES;
   }

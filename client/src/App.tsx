@@ -5,12 +5,14 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import Admin from "./pages/Admin";
+import Services from "./pages/Services";
 
 function Router() {
   return (
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/agendar" component={Home} />
+      <Route path="/servicos" component={Services} />
       <Route path="/meus-agendamentos" component={Home} />
       <Route path="/admin" component={Admin} />
       <Route component={Home} />
