@@ -12,3 +12,7 @@ Fluxo de reserva: o cliente escolhe serviços, data e um ou mais horários no me
 ### D1 e migrações
 
 O banco de produção deve receber as migrações em `db/migrations` antes de publicar funções que dependem delas. Em especial, `0002_address_notifications.sql` adiciona as colunas de endereço usadas pelo POST `/api/bookings`; sem essa migração o Worker pode retornar erro 1101 em HTML, embora o frontend espere JSON. O frontend também trata respostas não-JSON com uma mensagem segura, sem expor detalhes internos.
+
+### Reembolsos
+
+Ao cancelar uma reserva paga, o backend solicita automaticamente o estorno integral no Asaas para Pix e cartão pelo endpoint `POST /v3/payments/{id}/refund`. O status é salvo como `refund_pending` até o Asaas informar `DONE`, quando passa a `refunded`. Cancelamentos por boleto ficam bloqueados até que o estorno seja concluído pelo fluxo bancário do Asaas, que exige dados do recebedor. Reservas pagas não podem ser apagadas diretamente antes do cancelamento e da tentativa de reembolso.

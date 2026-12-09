@@ -21,7 +21,7 @@ export async function onRequestPost({ request, env, ctx }) {
     await scheduleEmailEvent(ctx, env, row.booking_code, "booking_confirmed");
     await scheduleEmailEvent(ctx, env, row.booking_code, "payment_confirmed");
   } else if (["refused", "expired", "cancelled", "refunded", "refund_pending"].includes(status)) {
-    await env.DB.prepare("UPDATE bookings SET payment_status = ?1, updated_at = ?2 WHERE code = ?3 AND status = 'awaiting_payment'").bind(status, updatedAt, row.booking_code).run();
+    await env.DB.prepare("UPDATE bookings SET payment_status = ?1, updated_at = ?2 WHERE code = ?3 AND status IN ('awaiting_payment', 'cancelled')").bind(status, updatedAt, row.booking_code).run();
   }
   return json({ received: true });
 }

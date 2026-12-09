@@ -1,5 +1,6 @@
 import { confirmBooking, error, isAdmin, json, now, publicBooking, readJson } from "../_lib.js";
 import { scheduleEmailEvent } from "../_email.js";
+import { refundPaidBooking } from "../_refund.js";
 
 export async function onRequestGet({ request, env }) {
   if (!(await isAdmin(request, env))) return error("Não autorizado.", 401);
@@ -20,6 +21,7 @@ export async function onRequestPatch({ request, env, ctx }) {
   const updatedAt = now();
 
   if (action === "delete") {
+    if (["paid", "refund_pending"].includes(row.payment_status)) return error("Cancele o atendimento primeiro para solicitar o reembolso antes de apagar o registro.", 409);
     await env.DB.batch([
       env.DB.prepare("INSERT INTO admin_audit (id, action, booking_code, created_at) VALUES (?1, 'delete_booking', ?2, ?3)").bind(crypto.randomUUID(), code, updatedAt),
       env.DB.prepare("DELETE FROM payment_transactions WHERE booking_code = ?1").bind(code),
@@ -29,10 +31,17 @@ export async function onRequestPatch({ request, env, ctx }) {
   }
 
   if (action === "cancel") {
+    if (row.status === "cancelled") return json({ booking: publicBooking(row), message: "Esse agendamento já está cancelado." });
+    let cancellationMessage = "Atendimento cancelado; não havia pagamento aprovado para estornar.";
+    if (row.status !== "awaiting_payment") {
+      const refund = await refundPaidBooking(env, code, "Cancelamento solicitado pela administradora");
+      if (["failed", "manual_required"].includes(refund.status)) return error(refund.message, 409);
+      cancellationMessage = refund.message;
+    }
     await env.DB.prepare("UPDATE bookings SET status = 'cancelled', cancellation_reason = 'cancelled_by_admin', cancelled_at = ?1, updated_at = ?1 WHERE code = ?2").bind(updatedAt, code).run();
     await env.DB.prepare("INSERT INTO admin_audit (id, action, booking_code, created_at) VALUES (?1, 'cancel_booking', ?2, ?3)").bind(crypto.randomUUID(), code, updatedAt).run();
     await scheduleEmailEvent(ctx, env, code, "booking_cancelled");
-    return json({ booking: { ...publicBooking(row), status: "cancelled", cancelledAt: updatedAt } });
+    return json({ booking: { ...publicBooking(row), status: "cancelled", cancelledAt: updatedAt }, message: cancellationMessage });
   }
 
   // Pagamento recebido: é somente aqui que a reserva passa a existir como confirmada.

@@ -15,6 +15,7 @@ import {
   readJson,
   sha256Hex,
 } from "./_lib.js";
+import { refundPaidBooking } from "./_refund.js";
 
 const VISIBLE_STATUSES = ["confirmed", "payment_review", "cancelled", "refund_pending"];
 
@@ -199,8 +200,10 @@ export async function onRequestPatch({ request, env, ctx }) {
   if (!row) return error("Não encontramos um agendamento com esses dados.", 404);
   if (row.status === "cancelled") return json({ booking: publicBooking(row), message: "Esse agendamento já está cancelado." });
   if (row.status === "awaiting_payment") return error("Esta reserva ainda não foi confirmada porque o pagamento não foi aprovado.", 409);
+  const refund = await refundPaidBooking(env, code, "Cancelamento solicitado pelo cliente");
+  if (["failed", "manual_required"].includes(refund.status)) return error(refund.message, 409);
   const updatedAt = now();
   await env.DB.prepare("UPDATE bookings SET status = 'cancelled', cancellation_reason = 'cancelled_by_customer', cancelled_at = ?1, updated_at = ?1 WHERE code = ?2").bind(updatedAt, code).run();
   await scheduleEmailEvent(ctx, env, code, "booking_cancelled");
-  return json({ booking: { ...publicBooking(row), status: "cancelled", cancelledAt: updatedAt }, message: "Agendamento cancelado. Se o pagamento já foi feito, fale com a Mariana para combinar o estorno." });
+  return json({ booking: { ...publicBooking(row), status: "cancelled", cancelledAt: updatedAt, paymentStatus: refund.status }, message: refund.message });
 }

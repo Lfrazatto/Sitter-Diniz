@@ -104,7 +104,8 @@ export async function processEmailEvent(env, eventId) {
   if (!config.enabled || globalSetting?.value === "false" || !config.apiKey || !config.from || !recipient) return;
   const row = await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 LIMIT 1").bind(event.booking_code).first();
   if (!row) return;
-  if (row.payment_status !== "paid") return;
+  const cancellationAfterPaid = event.event_type === "booking_cancelled" && ["refunded", "refund_pending"].includes(row.payment_status);
+  if (row.payment_status !== "paid" && !cancellationAfterPaid) return;
   const built = buildEmail(event.event_type, row);
   const attemptedAt = now();
   await env.DB.prepare("UPDATE notification_events SET status = 'sending', attempts = attempts + 1, last_attempt_at = ?1, updated_at = ?1, subject = ?2, recipient = ?3 WHERE id = ?4").bind(attemptedAt, built.subject, recipient, eventId).run();

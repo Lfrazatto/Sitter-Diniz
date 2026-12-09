@@ -89,7 +89,7 @@ export default function Admin() {
     const data = await response.json();
     if (!response.ok) return setNotice(data.error || "Não foi possível atualizar a reserva.");
     if (action === "delete") { setBookings(current => current.filter(item => item.code !== code)); setNotice("Agendamento apagado permanentemente."); }
-    else { setBookings(current => current.map(item => item.code === code ? data.booking : item)); setNotice(action === "cancel" ? "Agendamento cancelado." : "Pagamento confirmado. A reserva foi gerada."); }
+    else { setBookings(current => current.map(item => item.code === code ? data.booking : item)); setNotice(action === "cancel" ? (data.message || "Agendamento cancelado e reembolso processado.") : "Pagamento confirmado. A reserva foi gerada."); }
   }
   async function savePix(event: React.FormEvent) {
     event.preventDefault();
