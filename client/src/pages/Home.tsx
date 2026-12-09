@@ -159,7 +159,10 @@ export default function Home() {
       }
       if (data.paid && data.booking) { setBooking(data.booking); setPaid(true); setStep(5); return; }
       setPaymentTransaction(data.transaction);
-      if (data.transaction?.pixPayload) setPixPayload(data.transaction.pixPayload);
+      if (data.transaction?.pixPayload) {
+        setPixPayload(data.transaction.pixPayload);
+        if (method === "PIX") { setManualPix(data.transaction.pixPayload); setShowManualPix(true); }
+      }
       setPaymentNotice(method === "PIX" ? "Pix gerado para pagamento direto no Banco Inter. A reserva será confirmada após a conferência do recebimento." : "Cobrança criada. A reserva será confirmada quando o pagamento for aprovado pelo provedor.");
     } catch (error) { setPaymentNotice(error instanceof Error ? error.message : "Não foi possível iniciar o pagamento."); } finally { setPaymentLoading(false); }
   }
@@ -232,6 +235,8 @@ export default function Home() {
             <div className="summary-box booking-confirm"><div><span>Valor total</span><b>{money(hold?.totalCents ? hold.totalCents / 100 : total)}</b></div><small>{hold ? `${formatDate(hold.date)} às ${hold.times.join(", ")} · ${hold.serviceLabel}` : ""}</small>{remaining && <small>{remaining === "expirado" ? "O prazo para pagamento expirou. Faça um novo agendamento." : `Horário segurado por ${remaining}`}</small>}</div>
             {paymentDiagnosis && <p className="inline-notice error"><b>{paymentDiagnosis.title}.</b> {paymentDiagnosis.message} {paymentDiagnosis.action}</p>}
             {paymentNotice && <p className="inline-notice">{paymentNotice}</p>}
+            {paymentTransaction?.status && <p className="inline-notice">Status da cobrança: <b>{paymentTransaction.status === "pending" ? "Aguardando pagamento" : paymentTransaction.status === "expired" ? "Expirada" : paymentTransaction.status}</b></p>}
+            {paymentTransaction?.status === "expired" && <button className="outline-button" type="button" disabled={paymentLoading} onClick={() => startPayment("PIX", 1)}>Gerar novo código Pix</button>}
             {hold?.gatewayConfigured && <div className="payment-choice"><span className="field-label">Outras formas de pagamento</span><div className="payment-options"><button disabled={paymentLoading} onClick={() => startPayment("BOLETO")}>Boleto</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 1)}>Cartão 1x</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 2)}>Cartão 2x</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 3)}>Cartão 3x</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 4)}>Cartão 4x</button></div></div>}
             {paymentTransaction?.pixImage && <div className="pix-box"><img src={paymentTransaction.pixImage.startsWith("data:") ? paymentTransaction.pixImage : `data:image/png;base64,${paymentTransaction.pixImage}`} alt="QR Code Pix" /><b>Pix integral · {money((paymentTransaction.amountCents || 0) / 100)}</b>{paymentTransaction.pixPayload && <><textarea readOnly value={paymentTransaction.pixPayload} aria-label="Pix copia e cola" onFocus={e => e.currentTarget.select()} /><button className="outline-button" type="button" onClick={() => copyPix(paymentTransaction.pixPayload || "")}>Copiar Pix copia e cola</button></>}<small>Pagamento processado pelo provedor selecionado.</small></div>}
             {!paymentTransaction?.pixImage && qrDataUrl && !showManualPix && <div className="pix-box"><img src={qrDataUrl} alt="QR Code Pix" /><b>Pix integral · {money((paymentTransaction?.amountCents || 0) / 100)}</b><textarea readOnly value={paymentTransaction?.pixPayload || pixPayload} aria-label="Pix copia e cola" onFocus={e => e.currentTarget.select()} />{(paymentTransaction?.pixPayload || pixPayload) && <button className="outline-button" type="button" onClick={() => copyPix(paymentTransaction?.pixPayload || pixPayload)}>Copiar Pix copia e cola</button>}</div>}

@@ -562,6 +562,14 @@ export function pixPayload({ key, amountCents, txid, receiverName = "MARIANA", c
   return body + crc16(body);
 }
 
+export function validatePixPayload(payload) {
+  const value = String(payload || "");
+  if (value.length < 20) return false;
+  const body = value.slice(0, -4);
+  const receivedCrc = value.slice(-4);
+  return body.endsWith("6304") && /^[0-9A-F]{4}$/.test(receivedCrc) && crc16(body) === receivedCrc;
+}
+
 export function validatePixKey(key, keyType) {
   const value = String(key || "").trim();
   const type = String(keyType || "EVP").toUpperCase();

@@ -5,6 +5,7 @@ import {
   bookingTimes,
   confirmBooking,
   error,
+  expireStaleHolds,
   json,
   mapAsaasPaymentStatus,
   now,
@@ -12,6 +13,7 @@ import {
   publicBooking,
   privateSetting,
   pixPayload,
+  validatePixPayload,
   readJson,
   sha256Hex,
 } from "./_lib.js";
@@ -42,6 +44,10 @@ function todayInSaoPaulo(offsetDays = 0) {
 
 function formatDate(date) {
   return String(date || "").split("-").reverse().join("/");
+}
+
+async function expireDirectPix(env, bookingCode) {
+  await env.DB.prepare("UPDATE payment_transactions SET status = 'expired', updated_at = ?1 WHERE booking_code = ?2 AND provider = 'banco_inter_pix' AND status = 'pending' AND pix_expiration IS NOT NULL AND pix_expiration <= ?1").bind(now(), bookingCode).run();
 }
 
 async function loadBookingByToken(env, token) {
@@ -81,12 +87,16 @@ export async function onRequestGet({ request, env }) {
   const phone = normalizePhone(url.searchParams.get("phone"));
   const force = url.searchParams.get("refresh") === "1";
 
+  await expireStaleHolds(env);
+
   const booking = token
     ? await loadBookingByToken(env, token)
     : code && phone.length >= 10
       ? await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 AND phone = ?2 LIMIT 1").bind(code, phone).first()
       : null;
   if (!booking) return error("Pedido de reserva não encontrado.", 404);
+
+  await expireDirectPix(env, booking.code);
 
   if (booking.status === "awaiting_payment" && asaasConfig(env).configured) await reconcileBooking(env, booking, { force });
 
@@ -127,16 +137,17 @@ export async function onRequestPost({ request, env }) {
     let pixConfig = null;
     try { pixConfig = rawPix ? JSON.parse(rawPix) : null; } catch { pixConfig = null; }
     if (!pixConfig?.key || !pixConfig.confirmedAt) return error("O Pix direto ainda não foi configurado e confirmado pela administradora.", 503);
-    const existingPix = await env.DB.prepare("SELECT * FROM payment_transactions WHERE booking_code = ?1 AND method = 'PIX' AND status = 'pending' ORDER BY created_at DESC LIMIT 1").bind(booking.code).first();
+    const existingPix = await env.DB.prepare("SELECT * FROM payment_transactions WHERE booking_code = ?1 AND provider = 'banco_inter_pix' AND method = 'PIX' AND status = 'pending' ORDER BY created_at DESC LIMIT 1").bind(booking.code).first();
     if (existingPix) return json({ transaction: safeTransaction(existingPix), paid: false, provider: "banco_inter_pix" });
     const payload = pixPayload({ key: pixConfig.key, amountCents, txid: booking.code.replace(/[^A-Z0-9]/g, "").slice(0, 25), receiverName: pixConfig.receiverName, city: pixConfig.city });
+    if (!validatePixPayload(payload)) return error("Não foi possível validar o QR Code Pix gerado.", 502);
     const createdAt = now();
     const id = crypto.randomUUID();
     const externalReference = `PIX-${booking.code}-${Date.now()}`;
     await env.DB.prepare(
       `INSERT INTO payment_transactions (id, booking_code, provider, provider_payment_id, provider_customer_id, method, installments, amount_cents, status, invoice_url, pix_payload, pix_image, pix_expiration, bank_slip_url, bank_slip_line, external_reference, created_at, updated_at)
-       VALUES (?1, ?2, 'banco_inter_pix', NULL, NULL, 'PIX', 1, ?3, 'pending', NULL, ?4, NULL, NULL, NULL, NULL, ?5, ?6, ?6)`,
-    ).bind(id, booking.code, amountCents, payload, externalReference, createdAt).run();
+       VALUES (?1, ?2, 'banco_inter_pix', NULL, NULL, 'PIX', 1, ?3, 'pending', NULL, ?4, NULL, ?5, NULL, NULL, ?6, ?7, ?7)`,
+    ).bind(id, booking.code, amountCents, payload, booking.hold_expires_at || null, externalReference, createdAt).run();
     const row = await env.DB.prepare("SELECT * FROM payment_transactions WHERE id = ?1").bind(id).first();
     return json({ transaction: safeTransaction(row), paid: false, provider: "banco_inter_pix" }, 201);
   }
