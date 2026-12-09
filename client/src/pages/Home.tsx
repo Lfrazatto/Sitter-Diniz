@@ -46,6 +46,20 @@ type Booking = { code: string; customerName: string; phone: string; petName: str
 type PaymentTransaction = { id: string; method: string; installments: number; amountCents: number; status: string; invoiceUrl?: string | null; pixPayload?: string | null; pixImage?: string | null; pixExpiration?: string | null; bankSlipUrl?: string | null; bankSlipLine?: string | null };
 type Diagnosis = { title?: string; message?: string; action?: string; code?: string; status?: number };
 
+async function readApiResponse(response: Response): Promise<Record<string, any>> {
+  const text = await response.text();
+  try {
+    return text ? JSON.parse(text) : {};
+  } catch {
+    return {
+      error: response.status >= 500
+        ? "O servidor encontrou um erro inesperado. Tente novamente em instantes."
+        : "A resposta do servidor não pôde ser interpretada. Tente novamente.",
+      code: "invalid_json_response",
+    };
+  }
+}
+
 export default function Home() {
   const [location] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -144,7 +158,7 @@ export default function Home() {
     setSubmitting(true);
     try {
       const response = await fetch("/api/bookings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...form, petType, address: { ...address, cep: address.cep.replace(/\D/g, "").replace(/(\d{5})(\d{3})/, "$1-$2") }, services: selected, times, date }) });
-      const data = await response.json();
+      const data = await readApiResponse(response);
       if (!response.ok) throw new Error(data.error || "Não foi possível iniciar o agendamento.");
       setHold(data.hold);
       setStep(4);
@@ -158,7 +172,7 @@ export default function Home() {
     setPaymentLoading(true); setPaymentNotice(""); setPaymentDiagnosis(null);
     try {
       const response = await fetch("/api/payments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: activeToken, method, installments }) });
-      const data = await response.json();
+      const data = await readApiResponse(response);
       if (!response.ok) {
         setPaymentDiagnosis(data.diagnosis || null);
         throw new Error(data.error || "Não foi possível iniciar o pagamento.");
@@ -177,7 +191,7 @@ export default function Home() {
     setPaymentLoading(true);
     try {
       const response = await fetch(`/api/payments?token=${encodeURIComponent(hold.token)}&refresh=1`);
-      const data = await response.json();
+      const data = await readApiResponse(response);
       const latest = data.transactions?.[0];
       if (latest) setPaymentTransaction(latest);
       if (data.confirmed && data.booking) { setBooking(data.booking); setPaid(true); setStep(5); }

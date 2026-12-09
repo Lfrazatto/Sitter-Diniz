@@ -8,3 +8,7 @@ Secrets necessários no Cloudflare Pages (ambiente Production): `ASAAS_API_KEY`,
 Validação: `/admin` → Financeiro → "Testar conexão real" executa `GET /v3/myAccount` no backend e mostra status HTTP, código de erro do Asaas e checklist sem exibir a credencial.
 
 Fluxo de reserva: o cliente escolhe serviços, data e um ou mais horários no mesmo dia. O horário fica segurado por 30 minutos e a cobrança é criada no valor **integral**. A reserva (código DS-XXXX) só é gerada quando o Asaas aprova o pagamento — pelo webhook ou pela reconciliação por consulta.
+
+### D1 e migrações
+
+O banco de produção deve receber as migrações em `db/migrations` antes de publicar funções que dependem delas. Em especial, `0002_address_notifications.sql` adiciona as colunas de endereço usadas pelo POST `/api/bookings`; sem essa migração o Worker pode retornar erro 1101 em HTML, embora o frontend espere JSON. O frontend também trata respostas não-JSON com uma mensagem segura, sem expor detalhes internos.
