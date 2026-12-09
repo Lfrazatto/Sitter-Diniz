@@ -24,15 +24,19 @@ export function resendConfig(env) {
 
 export function publicEmailConfig(env) {
   const config = resendConfig(env);
-  const mask = (value) => value ? `${value.slice(0, 3)}••••${value.slice(-Math.min(12, value.length))}` : "";
   return {
     configured: Boolean(config.apiKey && config.from && config.to),
+    apiKeyConfigured: Boolean(config.apiKey),
     enabled: config.enabled,
     from: config.from,
     to: config.to,
     environment: config.environment,
-    apiKey: config.apiKey ? mask(config.apiKey) : "",
   };
+}
+
+export async function notificationRecipient(env) {
+  const configured = await privateSetting(env, "admin_email");
+  return String(configured || env.EMAIL_TO || "").trim().toLowerCase();
 }
 
 function escapeHtml(value) {
@@ -83,8 +87,9 @@ export async function testResendConnection(env) {
 
 export async function sendTestEmail(env) {
   const config = resendConfig(env);
-  if (!config.from || !config.to) throw new Error("EMAIL_FROM e EMAIL_TO não configuradas.");
-  return resendRequest(env, "/emails", { method: "POST", headers: { "Idempotency-Key": `diniz-test-${Date.now()}` }, body: JSON.stringify({ from: config.from, to: [config.to], subject: "[TESTE] Pet Sitter — integração Resend", html: "<p>Teste explícito da integração de e-mail Diniz Sitter.</p>" }) });
+  const to = await notificationRecipient(env);
+  if (!config.from || !to) throw new Error("EMAIL_FROM e o e-mail administrativo não estão configurados.");
+  return resendRequest(env, "/emails", { method: "POST", headers: { "Idempotency-Key": `diniz-test-${Date.now()}` }, body: JSON.stringify({ from: config.from, to: [to], subject: "[TESTE] Pet Sitter — integração Resend", html: "<p>Teste explícito da integração de e-mail Diniz Sitter.</p>" }) });
 }
 
 export async function processEmailEvent(env, eventId) {
@@ -95,14 +100,16 @@ export async function processEmailEvent(env, eventId) {
   if (preference?.value === "false") return;
   const config = resendConfig(env);
   const globalSetting = await env.DB.prepare("SELECT value FROM notification_settings WHERE key = 'email_enabled' LIMIT 1").first();
-  if (!config.enabled || globalSetting?.value === "false" || !config.apiKey || !config.from || !config.to) return;
+  const recipient = await notificationRecipient(env);
+  if (!config.enabled || globalSetting?.value === "false" || !config.apiKey || !config.from || !recipient) return;
   const row = await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 LIMIT 1").bind(event.booking_code).first();
   if (!row) return;
+  if (row.payment_status !== "paid") return;
   const built = buildEmail(event.event_type, row);
   const attemptedAt = now();
-  await env.DB.prepare("UPDATE notification_events SET status = 'sending', attempts = attempts + 1, last_attempt_at = ?1, updated_at = ?1, subject = ?2, recipient = ?3 WHERE id = ?4").bind(attemptedAt, built.subject, config.to, eventId).run();
+  await env.DB.prepare("UPDATE notification_events SET status = 'sending', attempts = attempts + 1, last_attempt_at = ?1, updated_at = ?1, subject = ?2, recipient = ?3 WHERE id = ?4").bind(attemptedAt, built.subject, recipient, eventId).run();
   try {
-    const data = await resendRequest(env, "/emails", { method: "POST", headers: { "Idempotency-Key": `diniz-event-${eventId}` }, body: JSON.stringify({ from: config.from, to: [config.to], subject: built.subject, html: built.html, tags: [{ name: "booking_code", value: String(row.code) }, { name: "event_type", value: String(event.event_type) }] }) });
+    const data = await resendRequest(env, "/emails", { method: "POST", headers: { "Idempotency-Key": `diniz-event-${eventId}` }, body: JSON.stringify({ from: config.from, to: [recipient], subject: built.subject, html: built.html, tags: [{ name: "booking_code", value: String(row.code) }, { name: "event_type", value: String(event.event_type) }] }) });
     await env.DB.prepare("UPDATE notification_events SET status = 'accepted', provider_message_id = ?1, last_error = NULL, sent_at = ?2, updated_at = ?2 WHERE id = ?3").bind(data?.id || null, now(), eventId).run();
   } catch (cause) {
     await env.DB.prepare("UPDATE notification_events SET status = 'failed', last_error = ?1, updated_at = ?2 WHERE id = ?3").bind(cause instanceof Error ? cause.message : "Falha no Resend", now(), eventId).run();

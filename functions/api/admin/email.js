@@ -1,5 +1,5 @@
-import { error, isAdmin, json, now, readJson } from "../_lib.js";
-import { EMAIL_EVENTS, processEmailEvent, publicEmailConfig, resendConfig, sendTestEmail, testResendConnection } from "../_email.js";
+import { error, isAdmin, json, now, readJson, savePrivateSetting } from "../_lib.js";
+import { EMAIL_EVENTS, notificationRecipient, processEmailEvent, publicEmailConfig, resendConfig, sendTestEmail, testResendConnection } from "../_email.js";
 
 function eventDefaults() { return Object.fromEntries(EMAIL_EVENTS.map((event) => [event, true])); }
 
@@ -28,7 +28,9 @@ export async function onRequestGet({ request, env }) {
   const result = await env.DB.prepare(`SELECT id, booking_code, event_type, status, attempts, last_attempt_at, sent_at, provider_message_id, subject, recipient, last_error, created_at, updated_at FROM notification_events WHERE ${clauses.join(" AND ")} ORDER BY created_at DESC LIMIT 200`).bind(...binds).all();
   const stats = await env.DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status IN ('pending','sending') THEN 1 ELSE 0 END) AS pending, SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed, MAX(updated_at) AS last_updated FROM notification_events WHERE channel = 'email'").first();
   const global = await env.DB.prepare("SELECT value FROM notification_settings WHERE key = 'email_enabled' LIMIT 1").first();
-  const config = { ...publicEmailConfig(env), enabled: global?.value !== "false" && publicEmailConfig(env).enabled };
+  const publicConfig = publicEmailConfig(env);
+  const recipient = await notificationRecipient(env);
+  const config = { ...publicConfig, to: recipient, configured: Boolean(publicConfig.apiKey && publicConfig.from && recipient), enabled: global?.value !== "false" && publicConfig.enabled };
   return json({ config, events: await settings(env), stats: { total: Number(stats?.total || 0), pending: Number(stats?.pending || 0), failed: Number(stats?.failed || 0), lastUpdated: stats?.last_updated || null }, history: result.results || [] });
 }
 
@@ -37,6 +39,12 @@ export async function onRequestPut({ request, env }) {
   if (!env.DB) return error("Banco não configurado.", 503);
   const body = await readJson(request);
   const event = String(body?.event || "");
+  if (event === "recipient") {
+    const recipient = String(body?.email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) return error("Informe um e-mail administrativo válido.");
+    await savePrivateSetting(env, "admin_email", recipient);
+    return json({ event, email: recipient });
+  }
   if (event === "global") { await env.DB.prepare("INSERT INTO notification_settings (key, value, updated_at) VALUES ('email_enabled', ?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").bind(body.enabled === false ? "false" : "true", now()).run(); return json({ event, enabled: body.enabled !== false }); }
   if (!EMAIL_EVENTS.includes(event)) return error("Evento de e-mail inválido.");
   await env.DB.prepare("INSERT INTO notification_settings (key, value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").bind(`event_${event}`, body.enabled === false ? "false" : "true", now()).run();

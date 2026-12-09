@@ -10,28 +10,13 @@ import {
   normalizePhone,
   normalizeTimes,
   now,
-  pixPayload,
-  privateSetting,
   publicBooking,
   randomToken,
   readJson,
   sha256Hex,
 } from "./_lib.js";
-import { scheduleEmailEvent } from "./_email.js";
 
 const VISIBLE_STATUSES = ["confirmed", "payment_review", "cancelled", "refund_pending"];
-
-async function manualPixFor(env, code, amountCents) {
-  const raw = await privateSetting(env, "pix_config");
-  if (!raw) return null;
-  try {
-    const config = JSON.parse(raw);
-    if (!config.key || !config.confirmedAt) return null;
-    return pixPayload({ key: config.key, amountCents, txid: code.replace(/[^A-Z0-9]/g, "").slice(0, 25), receiverName: config.receiverName, city: config.city });
-  } catch {
-    return null;
-  }
-}
 
 export async function onRequestGet({ request, env }) {
   if (!env.DB) return error("A agenda ainda não está conectada ao banco.", 503);
@@ -128,9 +113,7 @@ export async function onRequestPost({ request, env, ctx }) {
   const totalCents = perVisitCents * times.length;
   const code = bookingCode();
   const config = asaasConfig(env);
-  const directPix = await manualPixFor(env, code, totalCents);
-  const pixConfigured = Boolean(directPix);
-  if (!config.configured && !pixConfigured) {
+  if (!config.configured) {
     return json(
       {
         error: "O pagamento online está temporariamente indisponível. Fale com a Mariana pelo WhatsApp para reservar.",
@@ -188,9 +171,6 @@ export async function onRequestPost({ request, env, ctx }) {
     )
     .run();
 
-  // O evento só é criado depois que a reserva foi realmente gravada.
-  await scheduleEmailEvent(ctx, env, code, "new_booking");
-
   return json(
     {
       hold: {
@@ -202,10 +182,8 @@ export async function onRequestPost({ request, env, ctx }) {
         times,
         totalCents,
         gatewayConfigured: config.configured,
-        pixConfigured: Boolean(directPix),
         environment: config.environment,
       },
-      manualPix: directPix,
     },
     201,
   );

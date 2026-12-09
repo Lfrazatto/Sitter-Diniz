@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Diniz Sitter">
+  <defs><linearGradient id="wine" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8f4059"/><stop offset="1" stop-color="#67283f"/></linearGradient></defs>
+  <rect width="64" height="64" rx="18" fill="url(#wine)"/>
+  <path fill="#fff7f2" d="M32 48.5C28.5 45.2 16.6 38.4 16.6 29.8c0-5.1 3.4-8.8 8.1-8.8 3.2 0 5.8 1.8 7.3 4.3 1.5-2.5 4.1-4.3 7.3-4.3 4.7 0 8.1 3.7 8.1 8.8 0 8.6-11.9 15.4-15.4 18.7Z"/>
+  <circle cx="22" cy="16" r="3.5" fill="#fff7f2"/><circle cx="32" cy="12.5" r="3.5" fill="#fff7f2"/><circle cx="42" cy="16" r="3.5" fill="#fff7f2"/>
+</svg>

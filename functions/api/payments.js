@@ -11,9 +11,6 @@ import {
   now,
   normalizePhone,
   publicBooking,
-  privateSetting,
-  pixPayload,
-  validatePixPayload,
   readJson,
   sha256Hex,
 } from "./_lib.js";
@@ -47,10 +44,6 @@ function formatDate(date) {
   return String(date || "").split("-").reverse().join("/");
 }
 
-async function expireDirectPix(env, bookingCode) {
-  await env.DB.prepare("UPDATE payment_transactions SET status = 'expired', updated_at = ?1 WHERE booking_code = ?2 AND provider = 'banco_inter_pix' AND status = 'pending' AND pix_expiration IS NOT NULL AND pix_expiration <= ?1").bind(now(), bookingCode).run();
-}
-
 async function loadBookingByToken(env, token) {
   if (!token) return null;
   return env.DB.prepare("SELECT * FROM bookings WHERE hold_token_hash = ?1 LIMIT 1").bind(await sha256Hex(token)).first();
@@ -60,7 +53,6 @@ async function updateTransactionStatus(env, row, status) {
   const updatedAt = now();
   await env.DB.prepare("UPDATE payment_transactions SET status = ?1, updated_at = ?2 WHERE id = ?3").bind(status, updatedAt, row.id).run();
   if (status === "approved") { await confirmBooking(env, row.booking_code, { paid: true }); await scheduleEmailEvent(null, env, row.booking_code, "booking_confirmed"); await scheduleEmailEvent(null, env, row.booking_code, "payment_confirmed"); }
-  if (["failed", "refused", "expired"].includes(status)) await scheduleEmailEvent(null, env, row.booking_code, "payment_failed");
   return status;
 }
 
@@ -98,8 +90,6 @@ export async function onRequestGet({ request, env }) {
       : null;
   if (!booking) return error("Pedido de reserva não encontrado.", 404);
 
-  await expireDirectPix(env, booking.code);
-
   if (booking.status === "awaiting_payment" && asaasConfig(env).configured) await reconcileBooking(env, booking, { force });
 
   const fresh = await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 LIMIT 1").bind(booking.code).first();
@@ -133,29 +123,7 @@ export async function onRequestPost({ request, env, ctx }) {
   if (booking.status !== "awaiting_payment") return error("O prazo deste pedido expirou. Faça um novo agendamento.", 410);
   if (booking.hold_expires_at && Date.parse(booking.hold_expires_at) <= Date.now()) return error("O prazo de pagamento expirou. Faça um novo agendamento.", 410);
 
-  await scheduleEmailEvent(ctx, env, booking.code, "payment_pending");
-
   const amountCents = Number(booking.total_cents);
-  if (method === "PIX") {
-    const rawPix = await privateSetting(env, "pix_config");
-    let pixConfig = null;
-    try { pixConfig = rawPix ? JSON.parse(rawPix) : null; } catch { pixConfig = null; }
-    if (!pixConfig?.key || !pixConfig.confirmedAt) return error("O Pix direto ainda não foi configurado e confirmado pela administradora.", 503);
-    const existingPix = await env.DB.prepare("SELECT * FROM payment_transactions WHERE booking_code = ?1 AND provider = 'banco_inter_pix' AND method = 'PIX' AND status = 'pending' ORDER BY created_at DESC LIMIT 1").bind(booking.code).first();
-    if (existingPix) return json({ transaction: safeTransaction(existingPix), paid: false, provider: "banco_inter_pix" });
-    const payload = pixPayload({ key: pixConfig.key, amountCents, txid: booking.code.replace(/[^A-Z0-9]/g, "").slice(0, 25), receiverName: pixConfig.receiverName, city: pixConfig.city });
-    if (!validatePixPayload(payload)) return error("Não foi possível validar o QR Code Pix gerado.", 502);
-    const createdAt = now();
-    const id = crypto.randomUUID();
-    const externalReference = `PIX-${booking.code}-${Date.now()}`;
-    await env.DB.prepare(
-      `INSERT INTO payment_transactions (id, booking_code, provider, provider_payment_id, provider_customer_id, method, installments, amount_cents, status, invoice_url, pix_payload, pix_image, pix_expiration, bank_slip_url, bank_slip_line, external_reference, created_at, updated_at)
-       VALUES (?1, ?2, 'banco_inter_pix', NULL, NULL, 'PIX', 1, ?3, 'pending', NULL, ?4, NULL, ?5, NULL, NULL, ?6, ?7, ?7)`,
-    ).bind(id, booking.code, amountCents, payload, booking.hold_expires_at || null, externalReference, createdAt).run();
-    const row = await env.DB.prepare("SELECT * FROM payment_transactions WHERE id = ?1").bind(id).first();
-    return json({ transaction: safeTransaction(row), paid: false, provider: "banco_inter_pix" }, 201);
-  }
-
   const config = asaasConfig(env);
   if (!config.configured) {
     const diagnosis = new AsaasError({ source: "config", code: "access_token_not_found", description: "ASAAS_API_KEY não configurada" }).toPublic();

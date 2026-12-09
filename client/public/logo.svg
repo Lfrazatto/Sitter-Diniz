@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 128" role="img" aria-labelledby="title desc">
+  <title id="title">Diniz Sitter</title>
+  <desc id="desc">Símbolo de coração com patinha e o nome Diniz Sitter</desc>
+  <defs><linearGradient id="wine" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8f4059"/><stop offset="1" stop-color="#67283f"/></linearGradient></defs>
+  <rect x="4" y="4" width="120" height="120" rx="36" fill="url(#wine)"/>
+  <path fill="#fff7f2" d="M64 94.5C58 89 30 73.6 30 54.2c0-10.1 6.9-17.4 16.5-17.4 7 0 13 4 17.5 10.1 4.5-6.1 10.5-10.1 17.5-10.1C91.1 36.8 98 44.1 98 54.2 98 73.6 70 89 64 94.5Z"/>
+  <circle cx="42" cy="27" r="7" fill="#fff7f2"/><circle cx="64" cy="20" r="7" fill="#fff7f2"/><circle cx="86" cy="27" r="7" fill="#fff7f2"/>
+  <text x="150" y="72" fill="#392b2d" font-family="Georgia,serif" font-size="48" font-weight="700">Diniz <tspan fill="#7b334b">Sitter</tspan></text>
+  <text x="153" y="101" fill="#866f70" font-family="Arial,sans-serif" font-size="13" letter-spacing="3">CUIDADO DE VERDADE</text>
+</svg>
