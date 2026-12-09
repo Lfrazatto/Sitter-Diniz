@@ -1,4 +1,4 @@
-import { now } from "./_lib.js";
+import { now, privateSetting } from "./_lib.js";
 
 const EVENT_LABELS = {
   new_booking: "Novo agendamento",
