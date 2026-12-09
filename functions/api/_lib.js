@@ -519,6 +519,16 @@ export function publicBooking(row) {
     createdAt: row.created_at,
     paidAt: row.paid_at || null,
     cancelledAt: row.cancelled_at,
+    address: row.address_cep || row.address_city || row.address_street ? {
+      cep: row.address_cep || "",
+      state: row.address_state || "",
+      city: row.address_city || "",
+      neighborhood: row.address_neighborhood || "",
+      street: row.address_street || "",
+      number: row.address_number || "",
+      complement: row.address_complement || "",
+      reference: row.address_reference || "",
+    } : null,
   };
 }
 

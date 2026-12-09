@@ -21,7 +21,15 @@ CREATE TABLE IF NOT EXISTS bookings (
   cancellation_reason TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
-  cancelled_at TEXT
+  cancelled_at TEXT,
+  address_cep TEXT,
+  address_state TEXT,
+  address_city TEXT,
+  address_neighborhood TEXT,
+  address_street TEXT,
+  address_number TEXT,
+  address_complement TEXT,
+  address_reference TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_bookings_appointment ON bookings (appointment_date, appointment_time);
@@ -68,3 +76,38 @@ CREATE TABLE IF NOT EXISTS payment_transactions (
 
 CREATE INDEX IF NOT EXISTS idx_payment_transactions_booking ON payment_transactions (booking_code);
 CREATE INDEX IF NOT EXISTS idx_payment_transactions_status ON payment_transactions (status);
+
+
+CREATE TABLE IF NOT EXISTS notification_events (
+  id TEXT PRIMARY KEY,
+  booking_code TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  channel TEXT NOT NULL DEFAULT 'email',
+  status TEXT NOT NULL DEFAULT 'pending',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_attempt_at TEXT,
+  sent_at TEXT,
+  last_error TEXT,
+  meta_message_id TEXT,
+  provider_message_id TEXT,
+  subject TEXT,
+  recipient TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(booking_code, event_type)
+);
+
+CREATE INDEX IF NOT EXISTS idx_notification_events_status ON notification_events (status, updated_at);
+CREATE INDEX IF NOT EXISTS idx_notification_events_booking ON notification_events (booking_code);
+
+CREATE TABLE IF NOT EXISTS notification_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS email_webhook_events (
+  id TEXT PRIMARY KEY,
+  event_type TEXT NOT NULL,
+  received_at TEXT NOT NULL
+);

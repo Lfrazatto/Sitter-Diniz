@@ -17,6 +17,7 @@ import {
   readJson,
   sha256Hex,
 } from "./_lib.js";
+import { scheduleEmailEvent } from "./_email.js";
 
 const methods = new Set(["PIX", "BOLETO", "CREDIT_CARD"]);
 
@@ -58,7 +59,8 @@ async function loadBookingByToken(env, token) {
 async function updateTransactionStatus(env, row, status) {
   const updatedAt = now();
   await env.DB.prepare("UPDATE payment_transactions SET status = ?1, updated_at = ?2 WHERE id = ?3").bind(status, updatedAt, row.id).run();
-  if (status === "approved") await confirmBooking(env, row.booking_code, { paid: true });
+  if (status === "approved") { await confirmBooking(env, row.booking_code, { paid: true }); await scheduleEmailEvent(null, env, row.booking_code, "booking_confirmed"); await scheduleEmailEvent(null, env, row.booking_code, "payment_confirmed"); }
+  if (["failed", "refused", "expired"].includes(status)) await scheduleEmailEvent(null, env, row.booking_code, "payment_failed");
   return status;
 }
 
@@ -116,7 +118,7 @@ export async function onRequestGet({ request, env }) {
   });
 }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, ctx }) {
   if (!env.DB) return error("Banco não configurado.", 503);
   const body = await readJson(request);
   const token = String(body?.token || "").trim();
@@ -130,6 +132,8 @@ export async function onRequestPost({ request, env }) {
   if (booking.status === "confirmed" || booking.status === "payment_review") return json({ paid: true, booking: publicBooking(booking) });
   if (booking.status !== "awaiting_payment") return error("O prazo deste pedido expirou. Faça um novo agendamento.", 410);
   if (booking.hold_expires_at && Date.parse(booking.hold_expires_at) <= Date.now()) return error("O prazo de pagamento expirou. Faça um novo agendamento.", 410);
+
+  await scheduleEmailEvent(ctx, env, booking.code, "payment_pending");
 
   const amountCents = Number(booking.total_cents);
   if (method === "PIX") {

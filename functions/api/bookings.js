@@ -17,6 +17,7 @@ import {
   readJson,
   sha256Hex,
 } from "./_lib.js";
+import { scheduleEmailEvent } from "./_email.js";
 
 const VISIBLE_STATUSES = ["confirmed", "payment_review", "cancelled", "refund_pending"];
 
@@ -84,7 +85,7 @@ export async function onRequestGet({ request, env }) {
   return json({ booking: publicBooking(row) });
 }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, ctx }) {
   if (!env.DB) return error("A agenda ainda não está conectada ao banco.", 503);
   const body = await readJson(request);
   if (!body) return error("Dados inválidos.");
@@ -93,12 +94,28 @@ export async function onRequestPost({ request, env }) {
   const phone = normalizePhone(body.phone);
   const petName = String(body.petName || "").trim().slice(0, 80);
   const petType = String(body.petType || "").trim().slice(0, 30);
+  const address = {
+    cep: String(body.address?.cep || "").trim(),
+    state: String(body.address?.state || "").trim().slice(0, 60),
+    city: String(body.address?.city || "").trim().slice(0, 100),
+    neighborhood: String(body.address?.neighborhood || "").trim().slice(0, 100),
+    street: String(body.address?.street || "").trim().slice(0, 140),
+    number: String(body.address?.number || "").trim().slice(0, 20),
+    complement: String(body.address?.complement || "").trim().slice(0, 100),
+    reference: String(body.address?.reference || "").trim().slice(0, 160),
+  };
   const date = String(body.date || "").trim();
   const times = normalizeTimes(body.times ?? body.time);
   const ids = Array.isArray(body.services) ? [...new Set(body.services.map(String))] : [];
   if (!customerName || phone.length < 10 || !petName || !petType || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !times.length || !ids.length) {
     return error("Preencha nome, WhatsApp, pet, tipo de animal, serviço, data e pelo menos um horário.");
   }
+  if (!/^\d{5}-?\d{3}$/.test(address.cep)) return error("Informe um CEP válido no formato 00000-000.");
+  if (!address.state) return error("Informe o estado do local do atendimento.");
+  if (!address.city) return error("Informe a cidade do local do atendimento.");
+  if (!address.neighborhood) return error("Informe o bairro do local do atendimento.");
+  if (!address.street) return error("Informe o nome da rua ou avenida.");
+  if (!address.number) return error("Informe o número da residência.");
 
   const services = await configuredServices(env);
   const selected = ids.map((id) => services[id]).filter(Boolean);
@@ -139,8 +156,8 @@ export async function onRequestPost({ request, env }) {
   const serviceLabel = selected.map((service) => service.title).join(" + ");
 
   await env.DB.prepare(
-    `INSERT INTO bookings (id, code, customer_name, phone, pet_name, pet_type, services_json, service_label, appointment_date, appointment_time, appointment_times_json, total_cents, payment_cents, status, payment_status, cancellation_token_hash, hold_token_hash, hold_expires_at, created_at, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'awaiting_payment', 'pending', ?14, ?15, ?16, ?17, ?17)`,
+    `INSERT INTO bookings (id, code, customer_name, phone, pet_name, pet_type, services_json, service_label, appointment_date, appointment_time, appointment_times_json, total_cents, payment_cents, status, payment_status, cancellation_token_hash, hold_token_hash, hold_expires_at, created_at, updated_at, address_cep, address_state, address_city, address_neighborhood, address_street, address_number, address_complement, address_reference)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'awaiting_payment', 'pending', ?14, ?15, ?16, ?17, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)`,
   )
     .bind(
       crypto.randomUUID(),
@@ -160,8 +177,19 @@ export async function onRequestPost({ request, env }) {
       holdHash,
       expiresAt,
       createdAt,
+      address.cep.replace(/\D/g, "").replace(/(\d{5})(\d{3})/, "$1-$2"),
+      address.state,
+      address.city,
+      address.neighborhood,
+      address.street,
+      address.number,
+      address.complement || null,
+      address.reference || null,
     )
     .run();
+
+  // O evento só é criado depois que a reserva foi realmente gravada.
+  await scheduleEmailEvent(ctx, env, code, "new_booking");
 
   return json(
     {
@@ -183,7 +211,7 @@ export async function onRequestPost({ request, env }) {
   );
 }
 
-export async function onRequestPatch({ request, env }) {
+export async function onRequestPatch({ request, env, ctx }) {
   if (!env.DB) return error("A agenda ainda não está conectada ao banco.", 503);
   const body = await readJson(request);
   const code = String(body?.code || "").trim().toUpperCase();
@@ -195,5 +223,6 @@ export async function onRequestPatch({ request, env }) {
   if (row.status === "awaiting_payment") return error("Esta reserva ainda não foi confirmada porque o pagamento não foi aprovado.", 409);
   const updatedAt = now();
   await env.DB.prepare("UPDATE bookings SET status = 'cancelled', cancellation_reason = 'cancelled_by_customer', cancelled_at = ?1, updated_at = ?1 WHERE code = ?2").bind(updatedAt, code).run();
+  await scheduleEmailEvent(ctx, env, code, "booking_cancelled");
   return json({ booking: { ...publicBooking(row), status: "cancelled", cancelledAt: updatedAt }, message: "Agendamento cancelado. Se o pagamento já foi feito, fale com a Mariana para combinar o estorno." });
 }

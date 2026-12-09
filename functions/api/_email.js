@@ -1,0 +1,121 @@
+import { now } from "./_lib.js";
+
+const EVENT_LABELS = {
+  new_booking: "Novo agendamento",
+  booking_confirmed: "Agendamento confirmado",
+  booking_cancelled: "Agendamento cancelado",
+  booking_changed: "Agendamento alterado",
+  payment_confirmed: "Pagamento confirmado",
+  payment_pending: "Pagamento pendente",
+  payment_failed: "Falha no pagamento",
+};
+
+export const EMAIL_EVENTS = Object.keys(EVENT_LABELS);
+
+export function resendConfig(env) {
+  return {
+    apiKey: String(env.RESEND_API_KEY || "").trim(),
+    from: String(env.EMAIL_FROM || "").trim(),
+    to: String(env.EMAIL_TO || "").trim(),
+    enabled: String(env.EMAIL_NOTIFICATIONS_ENABLED || "true").toLowerCase() !== "false",
+    environment: String(env.EMAIL_ENVIRONMENT || "production").trim(),
+  };
+}
+
+export function publicEmailConfig(env) {
+  const config = resendConfig(env);
+  const mask = (value) => value ? `${value.slice(0, 3)}••••${value.slice(-Math.min(12, value.length))}` : "";
+  return {
+    configured: Boolean(config.apiKey && config.from && config.to),
+    enabled: config.enabled,
+    from: config.from,
+    to: config.to,
+    environment: config.environment,
+    apiKey: config.apiKey ? mask(config.apiKey) : "",
+  };
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[character]));
+}
+
+function money(cents) { return (Number(cents || 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); }
+function date(value) { return String(value || "").split("-").reverse().join("/"); }
+function times(row) { try { const parsed = JSON.parse(row.appointment_times_json || "[]"); return Array.isArray(parsed) && parsed.length ? parsed.join(", ") : row.appointment_time; } catch { return row.appointment_time; } }
+
+function addressLines(row) {
+  const lines = [
+    ["CEP", row.address_cep], ["Estado", row.address_state], ["Cidade", row.address_city],
+    ["Bairro", row.address_neighborhood], ["Rua/Avenida", row.address_street], ["Número", row.address_number],
+    ["Complemento", row.address_complement], ["Referência", row.address_reference],
+  ];
+  return lines.filter(([, value]) => String(value || "").trim()).map(([label, value]) => `<tr><td style="padding:5px 0;color:#866f70;width:145px">${label}</td><td style="padding:5px 0;color:#392b2d">${escapeHtml(value)}</td></tr>`).join("");
+}
+
+function subjectFor(event, row) {
+  const prefix = { new_booking: "NOVO AGENDAMENTO", booking_confirmed: "AGENDAMENTO CONFIRMADO", booking_cancelled: "AGENDAMENTO CANCELADO", booking_changed: "AGENDAMENTO ALTERADO", payment_confirmed: "PAGAMENTO CONFIRMADO", payment_pending: "PAGAMENTO PENDENTE", payment_failed: "FALHA NO PAGAMENTO" }[event] || "NOTIFICAÇÃO";
+  return `[${prefix}] Pet Sitter${event === "new_booking" && row.customer_name ? ` — ${row.customer_name}` : ""}`;
+}
+
+export function buildEmail(event, row) {
+  const label = EVENT_LABELS[event] || event;
+  const cancellation = event === "booking_cancelled" ? `<div style="margin-top:16px;padding:12px;background:#fff1f0;border-radius:8px"><b>Motivo do cancelamento</b><br>${escapeHtml(row.cancellation_reason || "Não informado")}</div>` : "";
+  const paymentMessage = event === "payment_failed" ? `<div style="margin-top:16px;padding:12px;background:#fff1f0;border-radius:8px"><b>Falha retornada pelo provedor</b><br>${escapeHtml(row.last_error || "Verifique o histórico do pagamento")}</div>` : "";
+  const html = `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#fffaf7;font-family:Arial,sans-serif;color:#392b2d"><div style="max-width:680px;margin:0 auto;padding:28px 18px"><div style="background:#7b334b;color:#fff;padding:22px 24px;border-radius:14px 14px 0 0"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.8">Diniz Sitter</div><h1 style="font-size:24px;margin:10px 0 0">${label}</h1></div><div style="background:#fff;border:1px solid #ead8d4;border-top:0;padding:24px;border-radius:0 0 14px 14px"><h2 style="font-size:16px;color:#7b334b;margin:0 0 12px">Dados do cliente</h2><table style="width:100%;border-collapse:collapse;font-size:14px"><tr><td style="padding:5px 0;color:#866f70;width:145px">Nome</td><td style="padding:5px 0">${escapeHtml(row.customer_name)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Telefone</td><td style="padding:5px 0">${escapeHtml(row.phone)}</td></tr></table><h2 style="font-size:16px;color:#7b334b;margin:24px 0 12px">Pet e serviço</h2><table style="width:100%;border-collapse:collapse;font-size:14px"><tr><td style="padding:5px 0;color:#866f70;width:145px">Pet</td><td style="padding:5px 0">${escapeHtml(row.pet_name)} · ${escapeHtml(row.pet_type)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Serviço</td><td style="padding:5px 0">${escapeHtml(row.service_label)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Data e horário</td><td style="padding:5px 0">${date(row.appointment_date)} · ${escapeHtml(times(row))}</td></tr><tr><td style="padding:5px 0;color:#866f70">Valor</td><td style="padding:5px 0">${money(row.total_cents)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Pagamento</td><td style="padding:5px 0">${escapeHtml(row.payment_status || "pending")}</td></tr><tr><td style="padding:5px 0;color:#866f70">Agendamento</td><td style="padding:5px 0">${escapeHtml(row.status)}</td></tr></table><h2 style="font-size:16px;color:#7b334b;margin:24px 0 12px">Endereço do atendimento</h2><table style="width:100%;border-collapse:collapse;font-size:14px">${addressLines(row)}</table>${cancellation}${paymentMessage}<div style="margin-top:24px;padding-top:16px;border-top:1px solid #ead8d4;font-size:13px;color:#866f70"><b style="color:#392b2d">Código:</b> ${escapeHtml(row.code)}<br><b style="color:#392b2d">Solicitado em:</b> ${escapeHtml(row.created_at)}</div></div></div></body></html>`;
+  return { subject: subjectFor(event, row), html };
+}
+
+async function resendRequest(env, path, options = {}) {
+  const config = resendConfig(env);
+  if (!config.apiKey) throw new Error("RESEND_API_KEY não configurada.");
+  const response = await fetch(`https://api.resend.com${path}`, { ...options, headers: { accept: "application/json", "content-type": "application/json", authorization: `Bearer ${config.apiKey}`, "user-agent": "diniz-sitter/1.0", ...(options.headers || {}) } });
+  const text = await response.text();
+  let data = {};
+  try { data = text ? JSON.parse(text) : {}; } catch { data = {}; }
+  if (!response.ok) { const cause = new Error(data?.message || data?.name || `Resend retornou HTTP ${response.status}`); cause.httpStatus = response.status; cause.providerCode = data?.name || null; throw cause; }
+  return data;
+}
+
+export async function testResendConnection(env) {
+  await resendRequest(env, "/domains", { method: "GET" });
+  return true;
+}
+
+export async function sendTestEmail(env) {
+  const config = resendConfig(env);
+  if (!config.from || !config.to) throw new Error("EMAIL_FROM e EMAIL_TO não configuradas.");
+  return resendRequest(env, "/emails", { method: "POST", headers: { "Idempotency-Key": `diniz-test-${Date.now()}` }, body: JSON.stringify({ from: config.from, to: [config.to], subject: "[TESTE] Pet Sitter — integração Resend", html: "<p>Teste explícito da integração de e-mail Diniz Sitter.</p>" }) });
+}
+
+export async function processEmailEvent(env, eventId) {
+  if (!env.DB) return;
+  const event = await env.DB.prepare("SELECT * FROM notification_events WHERE id = ?1 LIMIT 1").bind(eventId).first();
+  if (!event || event.channel !== "email" || ["accepted", "delivered"].includes(event.status) || Number(event.attempts || 0) >= 5) return;
+  const preference = await env.DB.prepare("SELECT value FROM notification_settings WHERE key = ?1 LIMIT 1").bind(`event_${event.event_type}`).first();
+  if (preference?.value === "false") return;
+  const config = resendConfig(env);
+  const globalSetting = await env.DB.prepare("SELECT value FROM notification_settings WHERE key = 'email_enabled' LIMIT 1").first();
+  if (!config.enabled || globalSetting?.value === "false" || !config.apiKey || !config.from || !config.to) return;
+  const row = await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 LIMIT 1").bind(event.booking_code).first();
+  if (!row) return;
+  const built = buildEmail(event.event_type, row);
+  const attemptedAt = now();
+  await env.DB.prepare("UPDATE notification_events SET status = 'sending', attempts = attempts + 1, last_attempt_at = ?1, updated_at = ?1, subject = ?2, recipient = ?3 WHERE id = ?4").bind(attemptedAt, built.subject, config.to, eventId).run();
+  try {
+    const data = await resendRequest(env, "/emails", { method: "POST", headers: { "Idempotency-Key": `diniz-event-${eventId}` }, body: JSON.stringify({ from: config.from, to: [config.to], subject: built.subject, html: built.html, tags: [{ name: "booking_code", value: String(row.code) }, { name: "event_type", value: String(event.event_type) }] }) });
+    await env.DB.prepare("UPDATE notification_events SET status = 'accepted', provider_message_id = ?1, last_error = NULL, sent_at = ?2, updated_at = ?2 WHERE id = ?3").bind(data?.id || null, now(), eventId).run();
+  } catch (cause) {
+    await env.DB.prepare("UPDATE notification_events SET status = 'failed', last_error = ?1, updated_at = ?2 WHERE id = ?3").bind(cause instanceof Error ? cause.message : "Falha no Resend", now(), eventId).run();
+  }
+}
+
+export async function scheduleEmailEvent(ctx, env, bookingCode, eventType) {
+  if (!env.DB || !EMAIL_EVENTS.includes(eventType)) return;
+  const preference = await env.DB.prepare("SELECT value FROM notification_settings WHERE key = ?1 LIMIT 1").bind(`event_${eventType}`).first();
+  if (preference?.value === "false") return;
+  const createdAt = now();
+  const id = crypto.randomUUID();
+  await env.DB.prepare("INSERT OR IGNORE INTO notification_events (id, booking_code, event_type, channel, status, created_at, updated_at) VALUES (?1, ?2, ?3, 'email', 'pending', ?4, ?4)").bind(id, bookingCode, eventType, createdAt).run();
+  const row = await env.DB.prepare("SELECT id FROM notification_events WHERE booking_code = ?1 AND event_type = ?2 AND channel = 'email' LIMIT 1").bind(bookingCode, eventType).first();
+  if (row?.id && ctx?.waitUntil) ctx.waitUntil(processEmailEvent(env, row.id));
+}
