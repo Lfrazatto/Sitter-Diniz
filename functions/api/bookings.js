@@ -25,7 +25,7 @@ async function manualPixFor(env, code, amountCents) {
   if (!raw) return null;
   try {
     const config = JSON.parse(raw);
-    if (!config.key) return null;
+    if (!config.key || !config.confirmedAt) return null;
     return pixPayload({ key: config.key, amountCents, txid: code.replace(/[^A-Z0-9]/g, "").slice(0, 25), receiverName: config.receiverName, city: config.city });
   } catch {
     return null;
@@ -107,9 +107,13 @@ export async function onRequestPost({ request, env }) {
   const firstSlot = new Date(`${date}T${times[0]}:00-03:00`);
   if (Number.isNaN(firstSlot.getTime()) || firstSlot.getTime() < Date.now() - 5 * 60 * 1000) return error("Escolha uma data e horário futuros.");
 
+  const perVisitCents = selected.reduce((sum, service) => sum + service.priceCents, 0);
+  const totalCents = perVisitCents * times.length;
+  const code = bookingCode();
   const config = asaasConfig(env);
-  const manualPixConfigured = Boolean(await privateSetting(env, "pix_config"));
-  if (!config.configured && !manualPixConfigured) {
+  const directPix = await manualPixFor(env, code, totalCents);
+  const pixConfigured = Boolean(directPix);
+  if (!config.configured && !pixConfigured) {
     return json(
       {
         error: "O pagamento online está temporariamente indisponível. Fale com a Mariana pelo WhatsApp para reservar.",
@@ -127,9 +131,6 @@ export async function onRequestPost({ request, env }) {
     return json({ error: `O horário ${conflicts.join(", ")} já está reservado. Escolha outro horário.`, code: "slot_conflict", conflicts }, 409);
   }
 
-  const perVisitCents = selected.reduce((sum, service) => sum + service.priceCents, 0);
-  const totalCents = perVisitCents * times.length;
-  const code = bookingCode();
   const holdToken = randomToken(24);
   const holdHash = await sha256Hex(holdToken);
   const cancellationHash = await sha256Hex(randomToken(24));
@@ -162,8 +163,6 @@ export async function onRequestPost({ request, env }) {
     )
     .run();
 
-  const manualPix = await manualPixFor(env, code, totalCents);
-
   return json(
     {
       hold: {
@@ -175,9 +174,10 @@ export async function onRequestPost({ request, env }) {
         times,
         totalCents,
         gatewayConfigured: config.configured,
+        pixConfigured: Boolean(directPix),
         environment: config.environment,
       },
-      manualPix,
+      manualPix: directPix,
     },
     201,
   );

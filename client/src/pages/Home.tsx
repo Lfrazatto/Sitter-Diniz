@@ -17,8 +17,8 @@ const faqs = [
   ["Quais animais são atendidos?", "Cães, gatos e pássaros. Cada atendimento é adaptado à rotina, porte e personalidade do animal."],
   ["Como funciona a visita domiciliar?", "Você escolhe o serviço, a data e quantos horários quiser no mesmo dia. Durante cada visita, seu pet recebe os cuidados combinados e você recebe atualizações."],
   ["Posso agendar mais de um horário no mesmo dia?", "Sim. Na etapa de horário você pode marcar vários horários para a mesma data — por exemplo 09:00 e 17:00 — e o valor é calculado por visita."],
-  ["Quando minha reserva é confirmada?", "A reserva só é gerada depois que o pagamento integral é aprovado pelo Asaas. Antes disso o horário fica apenas segurado por 30 minutos para você concluir o pagamento."],
-  ["Como funciona o PIX?", "O QR Code é gerado pelo Asaas no servidor, no valor total do atendimento. O valor cai direto na conta da Mariana e a confirmação chega automaticamente."],
+  ["Quando minha reserva é confirmada?", "A reserva só é gerada depois que o pagamento integral é conferido pela Mariana. Antes disso o horário fica apenas segurado por 30 minutos."],
+  ["Como funciona o PIX?", "O QR Code Pix é gerado no servidor com a chave direta da conta da proprietária no Banco Inter. Depois do pagamento, a Mariana confere o recebimento e confirma a reserva."],
   ["Posso cancelar um agendamento?", "Sim. Em Minhas reservas, informe o WhatsApp usado no cadastro para consultar os agendamentos confirmados e cancelar uma reserva ativa."],
 ];
 const iconFor = (id: string) => ({ banho: "🫧", fluido: "💧", pos: "🩺", alimentacao: "🥣", higiene: "🧼", passeios: "🐾", especiais: "🩺" }[id] || "🏡");
@@ -40,7 +40,7 @@ const money = (value: number) => value.toLocaleString("pt-BR", { style: "currenc
 const tomorrow = () => { const date = new Date(Date.now() + 86400000); return date.toISOString().slice(0, 10); };
 const formatDate = (value: string) => String(value || "").split("-").reverse().join("/");
 
-type Hold = { token: string; expiresAt: string; holdMinutes: number; serviceLabel: string; date: string; times: string[]; totalCents: number; gatewayConfigured: boolean; environment: string };
+type Hold = { token: string; expiresAt: string; holdMinutes: number; serviceLabel: string; date: string; times: string[]; totalCents: number; gatewayConfigured: boolean; pixConfigured?: boolean; environment: string };
 type Booking = { code: string; customerName: string; phone: string; petName: string; serviceLabel: string; appointmentDate: string; appointmentTime: string; appointmentTimes?: string[]; totalCents: number; paymentCents?: number; status: string; paymentStatus: string };
 type PaymentTransaction = { id: string; method: string; installments: number; amountCents: number; status: string; invoiceUrl?: string | null; pixPayload?: string | null; pixImage?: string | null; pixExpiration?: string | null; bankSlipUrl?: string | null; bankSlipLine?: string | null };
 type Diagnosis = { title?: string; message?: string; action?: string; code?: string; status?: number };
@@ -133,12 +133,15 @@ export default function Home() {
       if (!response.ok) throw new Error(data.error || "Não foi possível iniciar o agendamento.");
       setHold(data.hold);
       setStep(4);
-      if (data.manualPix) setManualPix(data.manualPix);
-      if (!data.hold.gatewayConfigured) {
+      if (data.manualPix) {
+        setManualPix(data.manualPix);
         setShowManualPix(true);
-        setPaymentNotice("O pagamento online está temporariamente indisponível. Pague o PIX abaixo e a Mariana confirmará a reserva manualmente.");
-      } else {
+        setPaymentNotice("Pague o Pix diretamente na conta do Banco Inter. A reserva será confirmada após a conferência do recebimento pela Mariana.");
         await startPayment("PIX", 1, data.hold.token);
+      } else if (!data.hold.gatewayConfigured) {
+        setPaymentNotice("O Pix direto ainda não está configurado. Fale com a Mariana pelo WhatsApp para concluir a reserva.");
+      } else {
+        setPaymentNotice("Escolha cartão ou boleto para continuar. O Pix deste site é recebido diretamente na conta do Banco Inter.");
       }
     } catch (error) { setNotice(error instanceof Error ? error.message : "Não foi possível iniciar o agendamento."); } finally { setSubmitting(false); }
   }
@@ -157,7 +160,7 @@ export default function Home() {
       if (data.paid && data.booking) { setBooking(data.booking); setPaid(true); setStep(5); return; }
       setPaymentTransaction(data.transaction);
       if (data.transaction?.pixPayload) setPixPayload(data.transaction.pixPayload);
-      setPaymentNotice("Cobrança criada no Asaas. A reserva é confirmada automaticamente assim que o pagamento for aprovado.");
+      setPaymentNotice(method === "PIX" ? "Pix gerado para pagamento direto no Banco Inter. A reserva será confirmada após a conferência do recebimento." : "Cobrança criada. A reserva será confirmada quando o pagamento for aprovado pelo provedor.");
     } catch (error) { setPaymentNotice(error instanceof Error ? error.message : "Não foi possível iniciar o pagamento."); } finally { setPaymentLoading(false); }
   }
 
@@ -170,12 +173,21 @@ export default function Home() {
       const latest = data.transactions?.[0];
       if (latest) setPaymentTransaction(latest);
       if (data.confirmed && data.booking) { setBooking(data.booking); setPaid(true); setStep(5); }
-      else setPaymentNotice("Pagamento ainda não identificado pelo Asaas. Se você acabou de pagar, aguarde alguns segundos.");
+      else setPaymentNotice("Pagamento ainda não identificado. A confirmação manual ocorre depois da conferência do recebimento.");
     } catch { setPaymentNotice("Não foi possível consultar o pagamento agora."); } finally { setPaymentLoading(false); }
   }
 
   function resetBooking() {
     setHold(null); setBooking(null); setPaid(false); setStep(1); setPaymentTransaction(null); setPaymentNotice(""); setPaymentDiagnosis(null); setPixPayload(""); setManualPix(""); setNotice("");
+  }
+
+  async function copyPix(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setPaymentNotice("Código Pix copiado. Cole-o no aplicativo do seu banco.");
+    } catch {
+      setPaymentNotice("Não foi possível copiar automaticamente. Selecione o código Pix e copie manualmente.");
+    }
   }
 
   async function findBooking(event: React.FormEvent) {
@@ -208,7 +220,7 @@ export default function Home() {
       <section id="diferenciais" className="difference-section section-pad"><div className="difference-copy"><p className="eyebrow">Nossos diferenciais</p><h2>Presença que traz<br /><em>tranquilidade.</em></h2><p>O pet sitter acompanha o animal no ambiente em que ele já se sente seguro, mantendo hábitos e cuidados combinados com a família.</p><div className="difference-list">{differentiators.map(text => <span key={text}><ShieldCheck size={16} /> {text}</span>)}</div></div><div className="difference-note"><span className="secure-card-icon"><Stethoscope size={22} /></span><h3>Responsabilidade em cada visita</h3><p>O serviço de Pet Sitter não substitui consultas, diagnósticos ou procedimentos veterinários. Em caso de necessidade, o tutor é avisado para buscar atendimento profissional.</p></div></section>
       <section id="sobre" className="about-section section-pad"><div className="about-photo about-gallery"><div className="about-gallery-track">{[1, 2, 3, 4, 1, 2, 3, 4].map((photo, index) => <img key={`${photo}-${index}`} src={`/assets/mariana-pet-0${photo}.jpeg`} alt={`Mariana cuidando de um paciente ${photo}`} />)}</div><div className="mini-badge"><PawPrint size={16} /> Mariana + seus pacientes</div><span className="gallery-hint">passe o mouse para pausar</span></div><div className="about-copy"><p className="eyebrow">Quem cuida do seu pet</p><h2>Mais que cuidado.<br /><em>Presença.</em></h2><p>Eu sou a Mariana, apaixonada por animais e fundadora da Diniz Sitter. Criei este espaço para que você possa viajar, trabalhar ou simplesmente respirar tranquilo sabendo que seu melhor amigo está em boas mãos.</p><p>Meu trabalho respeita a rotina de cada animal e transforma cada visita em um momento seguro, leve e cheio de carinho.</p><a className="text-link" href="#contato">Vamos conversar <span>→</span></a><div className="signature">Mariana <small>Diniz Sitter</small></div></div></section>
       <section id="agendamento" className="booking-section section-pad">
-        <div className="booking-intro"><p className="eyebrow">Agendamento fácil e seguro</p><h2>Reserve um momento<br /><em>de cuidado.</em></h2><p>Escolha o serviço, um ou mais horários no mesmo dia e pague o valor integral pelo Asaas. A reserva é gerada automaticamente quando o pagamento é aprovado.</p><div className="booking-steps"><span className={step >= 1 ? "active" : ""}>01 <small>Serviço</small></span><i /><span className={step >= 2 ? "active" : ""}>02 <small>Horários</small></span><i /><span className={step >= 3 ? "active" : ""}>03 <small>Seus dados</small></span><i /><span className={step >= 4 ? "active" : ""}>04 <small>Pagamento</small></span></div></div>
+        <div className="booking-intro"><p className="eyebrow">Agendamento fácil e seguro</p><h2>Reserve um momento<br /><em>de cuidado.</em></h2><p>Escolha o serviço, um ou mais horários no mesmo dia e pague o valor integral por Pix direto para a conta da proprietária no Banco Inter. A reserva é confirmada após a conferência do recebimento.</p><div className="booking-steps"><span className={step >= 1 ? "active" : ""}>01 <small>Serviço</small></span><i /><span className={step >= 2 ? "active" : ""}>02 <small>Horários</small></span><i /><span className={step >= 3 ? "active" : ""}>03 <small>Seus dados</small></span><i /><span className={step >= 4 ? "active" : ""}>04 <small>Pagamento</small></span></div></div>
         <div className="booking-card">
           <div className="booking-card-head"><span>Seu agendamento</span><span className="secure-label"><ShieldCheck size={15} /> seguro</span></div>
           {step === 1 && <div className="booking-body"><label className="field-label">1. Escolha seus serviços</label>{services.map(service => <button className={selected.includes(service.id) ? "pick-row selected" : "pick-row"} key={service.id} onClick={() => toggleService(service.id)}><span className="pick-check">{selected.includes(service.id) && <Check size={15} />}</span><span className="pick-emoji">{iconFor(service.id)}</span><span className="pick-text"><b>{service.title}</b><small>{service.category} · {service.duration} min</small></span><strong>{money(service.price)}</strong></button>)}<div className="summary-box"><div><span>Valor por visita</span><b>{money(perVisit)}</b></div><small>{duration} min por visita · você escolhe os horários na próxima etapa</small></div><button className="button full" disabled={!selected.length} onClick={() => setStep(2)}>Escolher data e horários <span>→</span></button></div>}
@@ -220,11 +232,11 @@ export default function Home() {
             <div className="summary-box booking-confirm"><div><span>Valor total</span><b>{money(hold?.totalCents ? hold.totalCents / 100 : total)}</b></div><small>{hold ? `${formatDate(hold.date)} às ${hold.times.join(", ")} · ${hold.serviceLabel}` : ""}</small>{remaining && <small>{remaining === "expirado" ? "O prazo para pagamento expirou. Faça um novo agendamento." : `Horário segurado por ${remaining}`}</small>}</div>
             {paymentDiagnosis && <p className="inline-notice error"><b>{paymentDiagnosis.title}.</b> {paymentDiagnosis.message} {paymentDiagnosis.action}</p>}
             {paymentNotice && <p className="inline-notice">{paymentNotice}</p>}
-            {hold?.gatewayConfigured && <div className="payment-choice"><span className="field-label">Escolha como pagar</span><div className="payment-options"><button disabled={paymentLoading} onClick={() => startPayment("PIX")}>PIX (valor integral)</button><button disabled={paymentLoading} onClick={() => startPayment("BOLETO")}>Boleto</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 1)}>Cartão 1x</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 2)}>Cartão 2x</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 3)}>Cartão 3x</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 4)}>Cartão 4x</button></div></div>}
-            {paymentTransaction?.pixImage && <div className="pix-box"><img src={paymentTransaction.pixImage.startsWith("data:") ? paymentTransaction.pixImage : `data:image/png;base64,${paymentTransaction.pixImage}`} alt="QR Code PIX do Asaas" /><b>PIX integral · {money((paymentTransaction.amountCents || 0) / 100)}</b>{paymentTransaction.pixPayload && <textarea readOnly value={paymentTransaction.pixPayload} aria-label="PIX copia e cola" onFocus={e => e.currentTarget.select()} />}<small>QR Code gerado pelo Asaas no valor total. A reserva é confirmada automaticamente após a aprovação.</small></div>}
-            {!paymentTransaction?.pixImage && qrDataUrl && <div className="pix-box"><img src={qrDataUrl} alt="QR Code PIX" /><b>PIX integral · {money((paymentTransaction?.amountCents || 0) / 100)}</b><textarea readOnly value={paymentTransaction?.pixPayload || pixPayload} aria-label="PIX copia e cola" onFocus={e => e.currentTarget.select()} /></div>}
-            {manualPix && hold?.gatewayConfigured && !showManualPix && <button className="outline-button" type="button" onClick={() => setShowManualPix(true)}>Usar PIX direto da Mariana (confirmação manual)</button>}
-            {showManualPix && manualQr && <div className="pix-box"><img src={manualQr} alt="QR Code PIX manual" /><b>PIX integral · {money((hold?.totalCents || 0) / 100)}</b><textarea readOnly value={manualPix} aria-label="PIX copia e cola" onFocus={e => e.currentTarget.select()} /><small>Pagamento manual: a Mariana confirma a reserva depois de conferir o comprovante.</small></div>}
+            {hold?.gatewayConfigured && <div className="payment-choice"><span className="field-label">Outras formas de pagamento</span><div className="payment-options"><button disabled={paymentLoading} onClick={() => startPayment("BOLETO")}>Boleto</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 1)}>Cartão 1x</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 2)}>Cartão 2x</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 3)}>Cartão 3x</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 4)}>Cartão 4x</button></div></div>}
+            {paymentTransaction?.pixImage && <div className="pix-box"><img src={paymentTransaction.pixImage.startsWith("data:") ? paymentTransaction.pixImage : `data:image/png;base64,${paymentTransaction.pixImage}`} alt="QR Code Pix" /><b>Pix integral · {money((paymentTransaction.amountCents || 0) / 100)}</b>{paymentTransaction.pixPayload && <><textarea readOnly value={paymentTransaction.pixPayload} aria-label="Pix copia e cola" onFocus={e => e.currentTarget.select()} /><button className="outline-button" type="button" onClick={() => copyPix(paymentTransaction.pixPayload || "")}>Copiar Pix copia e cola</button></>}<small>Pagamento processado pelo provedor selecionado.</small></div>}
+            {!paymentTransaction?.pixImage && qrDataUrl && !showManualPix && <div className="pix-box"><img src={qrDataUrl} alt="QR Code Pix" /><b>Pix integral · {money((paymentTransaction?.amountCents || 0) / 100)}</b><textarea readOnly value={paymentTransaction?.pixPayload || pixPayload} aria-label="Pix copia e cola" onFocus={e => e.currentTarget.select()} />{(paymentTransaction?.pixPayload || pixPayload) && <button className="outline-button" type="button" onClick={() => copyPix(paymentTransaction?.pixPayload || pixPayload)}>Copiar Pix copia e cola</button>}</div>}
+            {manualPix && hold?.gatewayConfigured && !showManualPix && <button className="outline-button" type="button" onClick={() => setShowManualPix(true)}>Usar Pix direto da conta do Banco Inter</button>}
+            {showManualPix && manualQr && <div className="pix-box"><img src={manualQr} alt="QR Code Pix da conta do Banco Inter" /><b>Pix integral · {money((hold?.totalCents || 0) / 100)}</b><textarea readOnly value={manualPix} aria-label="Pix copia e cola" onFocus={e => e.currentTarget.select()} /><button className="outline-button" type="button" onClick={() => copyPix(manualPix)}>Copiar Pix copia e cola</button><small>Pagamento direto na conta da proprietária no Banco Inter. A Mariana confirma a reserva depois de conferir o recebimento.</small></div>}
             {paymentTransaction?.bankSlipUrl && <a className="button full" href={paymentTransaction.bankSlipUrl} target="_blank" rel="noreferrer">Abrir boleto bancário</a>}
             {paymentTransaction?.invoiceUrl && <a className="button full" href={paymentTransaction.invoiceUrl} target="_blank" rel="noreferrer">Abrir checkout seguro do cartão</a>}
             {paymentTransaction && <button className="outline-button" type="button" disabled={paymentLoading} onClick={refreshPayment}><Clock3 size={14} /> Já paguei, verificar agora</button>}

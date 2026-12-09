@@ -1,4 +1,4 @@
-import { SERVICE_CATALOG, asaasConfig, configuredServices, error, isAdmin, json, privateSetting, readJson, savePrivateSetting } from "../_lib.js";
+import { SERVICE_CATALOG, asaasConfig, configuredServices, error, isAdmin, json, now, privateSetting, readJson, savePrivateSetting, validatePixKey } from "../_lib.js";
 
 function mask(value) {
   const text = String(value || "");
@@ -13,7 +13,7 @@ export async function onRequestGet({ request, env }) {
   try { config = raw ? JSON.parse(raw) : {}; } catch { config = {}; }
   const services = Object.entries(await configuredServices(env)).map(([id, service]) => ({ id, ...service }));
   const gateway = asaasConfig(env);
-  return json({ pixConfigured: Boolean(config.key), pixKeyMasked: mask(config.key), pixKeyType: config.keyType || "EVP", receiverName: config.receiverName || "MARIANA", city: config.city || "OSASCO", services, gateway: { configured: gateway.configured, environment: gateway.environment, webhookConfigured: gateway.webhookConfigured } });
+  return json({ pixConfigured: Boolean(config.key && config.confirmedAt), pixKeyMasked: mask(config.key), pixKeyType: config.keyType || "EVP", receiverName: config.receiverName || "MARIANA", city: config.city || "OSASCO", pixConfirmedAt: config.confirmedAt || null, services, gateway: { configured: gateway.configured, environment: gateway.environment, webhookConfigured: gateway.webhookConfigured } });
 }
 
 export async function onRequestPut({ request, env }) {
@@ -24,14 +24,18 @@ export async function onRequestPut({ request, env }) {
   if (!hasPixUpdate && !hasServicesUpdate) return error("Nenhuma configuração foi informada.");
   let pixResult = {};
   if (hasPixUpdate) {
-    const key = String(body?.pixKey || "").trim();
-  const keyType = String(body?.pixKeyType || "EVP").trim().slice(0, 20);
-  const receiverName = String(body?.receiverName || "MARIANA").trim().slice(0, 25);
-  const city = String(body?.city || "OSASCO").trim().slice(0, 15);
-  if (!key || key.length > 100) return error("Informe uma chave PIX válida.");
+    const keyType = String(body?.pixKeyType || "EVP").trim().slice(0, 20).toUpperCase();
+    let key = String(body?.pixKey || "").trim();
+    if (["CPF", "CNPJ"].includes(keyType)) key = key.replace(/\D/g, "");
+    if (keyType === "TELEFONE") key = key.replace(/[ ()-]/g, "");
+    const receiverName = String(body?.receiverName || "MARIANA").trim().slice(0, 25);
+    const city = String(body?.city || "OSASCO").trim().slice(0, 15);
+    if (!validatePixKey(key, keyType)) return error("Informe uma chave Pix válida para o tipo selecionado.");
+    if (body?.confirmOwnership !== true) return error("Confirme que a chave Pix pertence à proprietária e à conta do Banco Inter.");
   if (!receiverName || !city) return error("Informe nome do recebedor e cidade.");
-  await savePrivateSetting(env, "pix_config", JSON.stringify({ key, keyType, receiverName, city }));
-    pixResult = { pixConfigured: true, pixKeyMasked: mask(key), pixKeyType: keyType, receiverName, city };
+  const confirmedAt = now();
+  await savePrivateSetting(env, "pix_config", JSON.stringify({ key, keyType, receiverName, city, confirmedAt }));
+    pixResult = { pixConfigured: true, pixKeyMasked: mask(key), pixKeyType: keyType, receiverName, city, pixConfirmedAt: confirmedAt };
   }
   if (hasServicesUpdate) {
     const allowed = new Set(SERVICE_CATALOG.map((service) => service.id));

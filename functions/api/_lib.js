@@ -553,8 +553,22 @@ function ascii(value, max) {
 }
 
 export function pixPayload({ key, amountCents, txid, receiverName = "MARIANA", city = "OSASCO" }) {
-  const merchantAccount = tlv("00", "BR.GOV.BCB.PIX") + tlv("01", key);
+  const normalizedKey = String(key || "").trim();
+  const amount = Number(amountCents);
+  if (!normalizedKey || !Number.isInteger(amount) || amount <= 0) throw new Error("Chave Pix e valor são obrigatórios.");
+  const merchantAccount = tlv("00", "BR.GOV.BCB.PIX") + tlv("01", normalizedKey);
   const additional = tlv("05", ascii(txid, 25) || "***");
-  const body = tlv("00", "01") + tlv("01", "12") + tlv("26", merchantAccount) + tlv("52", "0000") + tlv("53", "986") + tlv("54", (amountCents / 100).toFixed(2)) + tlv("58", "BR") + tlv("59", ascii(receiverName, 25) || "MARIANA") + tlv("60", ascii(city, 15) || "OSASCO") + tlv("62", additional) + "6304";
+  const body = tlv("00", "01") + tlv("01", "12") + tlv("26", merchantAccount) + tlv("52", "0000") + tlv("53", "986") + tlv("54", (amount / 100).toFixed(2)) + tlv("58", "BR") + tlv("59", ascii(receiverName, 25) || "MARIANA") + tlv("60", ascii(city, 15) || "OSASCO") + tlv("62", additional) + "6304";
   return body + crc16(body);
+}
+
+export function validatePixKey(key, keyType) {
+  const value = String(key || "").trim();
+  const type = String(keyType || "EVP").toUpperCase();
+  if (!value || value.length > 100) return false;
+  if (type === "CPF") return /^\d{11}$/.test(value.replace(/\D/g, "")) && value.replace(/\D/g, "").length === 11;
+  if (type === "CNPJ") return /^\d{14}$/.test(value.replace(/\D/g, "")) && value.replace(/\D/g, "").length === 14;
+  if (type === "EMAIL") return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  if (type === "TELEFONE") return /^\+?\d{10,15}$/.test(value.replace(/[ ()-]/g, ""));
+  return /^[0-9a-fA-F-]{20,50}$/.test(value);
 }

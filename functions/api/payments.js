@@ -10,6 +10,8 @@ import {
   now,
   normalizePhone,
   publicBooking,
+  privateSetting,
+  pixPayload,
   readJson,
   sha256Hex,
 } from "./_lib.js";
@@ -119,6 +121,26 @@ export async function onRequestPost({ request, env }) {
   if (booking.status !== "awaiting_payment") return error("O prazo deste pedido expirou. Faça um novo agendamento.", 410);
   if (booking.hold_expires_at && Date.parse(booking.hold_expires_at) <= Date.now()) return error("O prazo de pagamento expirou. Faça um novo agendamento.", 410);
 
+  const amountCents = Number(booking.total_cents);
+  if (method === "PIX") {
+    const rawPix = await privateSetting(env, "pix_config");
+    let pixConfig = null;
+    try { pixConfig = rawPix ? JSON.parse(rawPix) : null; } catch { pixConfig = null; }
+    if (!pixConfig?.key || !pixConfig.confirmedAt) return error("O Pix direto ainda não foi configurado e confirmado pela administradora.", 503);
+    const existingPix = await env.DB.prepare("SELECT * FROM payment_transactions WHERE booking_code = ?1 AND method = 'PIX' AND status = 'pending' ORDER BY created_at DESC LIMIT 1").bind(booking.code).first();
+    if (existingPix) return json({ transaction: safeTransaction(existingPix), paid: false, provider: "banco_inter_pix" });
+    const payload = pixPayload({ key: pixConfig.key, amountCents, txid: booking.code.replace(/[^A-Z0-9]/g, "").slice(0, 25), receiverName: pixConfig.receiverName, city: pixConfig.city });
+    const createdAt = now();
+    const id = crypto.randomUUID();
+    const externalReference = `PIX-${booking.code}-${Date.now()}`;
+    await env.DB.prepare(
+      `INSERT INTO payment_transactions (id, booking_code, provider, provider_payment_id, provider_customer_id, method, installments, amount_cents, status, invoice_url, pix_payload, pix_image, pix_expiration, bank_slip_url, bank_slip_line, external_reference, created_at, updated_at)
+       VALUES (?1, ?2, 'banco_inter_pix', NULL, NULL, 'PIX', 1, ?3, 'pending', NULL, ?4, NULL, NULL, NULL, NULL, ?5, ?6, ?6)`,
+    ).bind(id, booking.code, amountCents, payload, externalReference, createdAt).run();
+    const row = await env.DB.prepare("SELECT * FROM payment_transactions WHERE id = ?1").bind(id).first();
+    return json({ transaction: safeTransaction(row), paid: false, provider: "banco_inter_pix" }, 201);
+  }
+
   const config = asaasConfig(env);
   if (!config.configured) {
     const diagnosis = new AsaasError({ source: "config", code: "access_token_not_found", description: "ASAAS_API_KEY não configurada" }).toPublic();
@@ -146,7 +168,6 @@ export async function onRequestPost({ request, env }) {
   }
 
   const times = bookingTimes(booking);
-  const amountCents = Number(booking.total_cents);
   const value = (amountCents / 100).toFixed(2);
 
   try {
