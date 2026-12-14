@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { BarChart3, CalendarDays, ChevronRight, CircleDollarSign, HelpCircle, LockKeyhole, LogOut, MapPin, Mail, Menu, PawPrint, Search, Settings, ShieldCheck, Users, WalletCards, X } from "lucide-react";
+import { useSeo } from "@/hooks/useSeo";
 
 type Address = { cep: string; state: string; city: string; neighborhood: string; street: string; number: string; complement?: string; reference?: string };
 type Booking = { code: string; customerName: string; phone: string; petName: string; petType: string; address?: Address | null; serviceLabel: string; appointmentDate: string; appointmentTime: string; appointmentTimes?: string[]; totalCents: number; paymentCents?: number; status: string; paymentStatus: string };
@@ -36,6 +37,7 @@ const statusText = (status: string) => ({ pending: "Aguardando pagamento", appro
 const timesOf = (item: Booking) => (item.appointmentTimes?.length ? item.appointmentTimes : [item.appointmentTime]).join(", ");
 
 export default function Admin() {
+  useSeo({ title: "Painel administrativo — Diniz Sitter", description: "Área restrita de gestão da Diniz Sitter.", path: "/admin", noindex: true });
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");

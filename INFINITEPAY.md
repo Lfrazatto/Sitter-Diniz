@@ -52,3 +52,7 @@
 ## Banco de dados em produção
 
 O D1 de produção foi criado antes das migrações 0003 (notificações), 0004 (reembolso) e 0005 (InfinitePay). Por isso `ensureEmailSchema()` e `ensurePaymentSchema()` criam tabelas e colunas ausentes de forma idempotente: `POST /api/bookings` chama as duas antes do primeiro `INSERT`, e qualquer falha ao agendar e-mail é registrada no log sem derrubar a reserva. Não é necessário rodar SQL manualmente.
+
+## Robustez da verificação (revisão de dezembro/2026)
+
+`checkPayment` tenta o `payment_check` duas vezes com pequena pausa antes de devolver "pendente". Reembolsos ganharam colunas próprias (`refund_status`, `refund_requested_at`, `refunded_at`) criadas de forma idempotente no D1 de produção e uma fila visível no painel (Financeiro → Reembolsos pendentes, com **Concluir reembolso**). O estorno em si continua sendo feito pela Mariana na conta da InfinitePay.

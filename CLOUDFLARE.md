@@ -45,3 +45,17 @@ A migração `0005_infinitepay.sql` adiciona `provider_slug`, `provider_transact
 ### Reembolsos
 
 Cancelar uma reserva paga libera o horário e coloca o reembolso em `refund_pending`. O estorno é feito pela Mariana no App/Conta Web da InfinitePay; depois ela clica em **Concluir reembolso** no histórico de transações, o que grava `refunded`, envia o e-mail de reembolso e registra a auditoria.
+
+### Segurança e cabeçalhos (revisão de dezembro/2026)
+
+`functions/_middleware.js` aplica a todas as respostas CSP com hash do JSON-LD inline, HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP e cache imutável para `/assets/*`. As rotas do SPA são servidas pelo próprio middleware com status 200 (o rewrite do `_redirects` vira 308 para `/` quando um Function atende a rota). `/api/*` inexistente devolve 404 JSON.
+
+O login do painel compara a senha em tempo constante e bloqueia 5 tentativas por 15 minutos com espera progressiva, além do limite global de 30 por hora; tentativas ficam em `admin_audit`. Consultas públicas de reserva usam token ou código + WhatsApp, com rate limit e resposta sem telefone/endereço.
+
+### Backup do D1
+
+`pnpm db:backup` exporta as tabelas para `backups/d1-AAAA-MM-DD.json`. O comando usa o wrangler autenticado (`wrangler d1 export`) e não altera dados.
+
+### CI
+
+`.github/workflows/ci.yml` roda em cada push/PR: instala com pnpm 10.18, `tsc --noEmit`, `node --check` em `functions/`, os 29 testes, o build e uma varredura simples de segredos. O deploy continua sendo feito pelo Cloudflare Pages ao publicar `main`.
