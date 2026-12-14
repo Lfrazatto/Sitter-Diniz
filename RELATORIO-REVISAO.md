@@ -69,7 +69,7 @@ Em produção (14/12/2026, após deploy do commit `f5cd70e`):
 | Checkout sem credenciais | 503 com mensagem e link de WhatsApp |
 | Fluxo completo no navegador (serviço → data → horário → dados → CEP → reserva) | POST 201, passo 4 com valor e aviso de indisponibilidade, zero erros de console/CSP |
 | Home, Serviços, páginas legais, Admin e 404 em 390 px e 1280 px | sem rolagem horizontal, fontes carregando, títulos corretos |
-| Login errado repetido | 429 com `retry-after` após 5 tentativas |
+| Login errado repetido | 429 com `retry-after` ao exceder o limite por IP (validado também no teste automatizado com IP fixo) |
 
 ## 5. Pendências e o que depende de credenciais
 
