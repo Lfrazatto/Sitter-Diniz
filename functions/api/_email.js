@@ -8,6 +8,7 @@ const EVENT_LABELS = {
   payment_confirmed: "Pagamento confirmado",
   payment_pending: "Pagamento pendente",
   payment_failed: "Falha no pagamento",
+  payment_refunded: "Pagamento reembolsado",
 };
 
 export const EMAIL_EVENTS = Object.keys(EVENT_LABELS);
@@ -57,7 +58,7 @@ function addressLines(row) {
 }
 
 function subjectFor(event, row) {
-  const prefix = { new_booking: "NOVO AGENDAMENTO", booking_confirmed: "AGENDAMENTO CONFIRMADO", booking_cancelled: "AGENDAMENTO CANCELADO", booking_changed: "AGENDAMENTO ALTERADO", payment_confirmed: "PAGAMENTO CONFIRMADO", payment_pending: "PAGAMENTO PENDENTE", payment_failed: "FALHA NO PAGAMENTO" }[event] || "NOTIFICAÇÃO";
+  const prefix = { new_booking: "NOVO AGENDAMENTO", booking_confirmed: "AGENDAMENTO CONFIRMADO", booking_cancelled: "AGENDAMENTO CANCELADO", booking_changed: "AGENDAMENTO ALTERADO", payment_confirmed: "PAGAMENTO CONFIRMADO", payment_pending: "PAGAMENTO PENDENTE", payment_failed: "FALHA NO PAGAMENTO", payment_refunded: "PAGAMENTO REEMBOLSADO" }[event] || "NOTIFICAÇÃO";
   return `[${prefix}] Pet Sitter${event === "new_booking" && row.customer_name ? ` — ${row.customer_name}` : ""}`;
 }
 
@@ -104,8 +105,10 @@ export async function processEmailEvent(env, eventId) {
   if (!config.enabled || globalSetting?.value === "false" || !config.apiKey || !config.from || !recipient) return;
   const row = await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 LIMIT 1").bind(event.booking_code).first();
   if (!row) return;
-  const cancellationAfterPaid = event.event_type === "booking_cancelled" && ["refunded", "refund_pending"].includes(row.payment_status);
-  if (row.payment_status !== "paid" && !cancellationAfterPaid) return;
+  // Eventos de pré-reserva precisam sair antes do pagamento; confirmação e reembolso exigem estado pago.
+  const alwaysAllowed = ["new_booking", "payment_pending", "payment_failed", "booking_cancelled"].includes(event.event_type);
+  const requiresPaid = ["booking_confirmed", "payment_confirmed", "payment_refunded"].includes(event.event_type);
+  if (!alwaysAllowed && requiresPaid && row.payment_status !== "paid" && !["refunded", "refund_pending"].includes(row.payment_status)) return;
   const built = buildEmail(event.event_type, row);
   const attemptedAt = now();
   await env.DB.prepare("UPDATE notification_events SET status = 'sending', attempts = attempts + 1, last_attempt_at = ?1, updated_at = ?1, subject = ?2, recipient = ?3 WHERE id = ?4").bind(attemptedAt, built.subject, recipient, eventId).run();

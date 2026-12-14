@@ -1,6 +1,5 @@
 import {
   HOLD_MINUTES,
-  asaasConfig,
   bookingCode,
   busyTimesForDate,
   configuredServices,
@@ -15,7 +14,9 @@ import {
   readJson,
   sha256Hex,
 } from "./_lib.js";
-import { refundPaidBooking } from "./_refund.js";
+import { infinitepayConfig } from "./_infinitepay.js";
+import { scheduleEmailEvent } from "./_email.js";
+import { requestRefund } from "./_refund.js";
 
 const VISIBLE_STATUSES = ["confirmed", "payment_review", "cancelled", "refund_pending"];
 
@@ -113,17 +114,10 @@ export async function onRequestPost({ request, env, ctx }) {
   const perVisitCents = selected.reduce((sum, service) => sum + service.priceCents, 0);
   const totalCents = perVisitCents * times.length;
   const code = bookingCode();
-  const config = asaasConfig(env);
-  if (!config.configured) {
-    return json(
-      {
-        error: "O pagamento online está temporariamente indisponível. Fale com a Mariana pelo WhatsApp para reservar.",
-        code: "payment_unavailable",
-        whatsapp: "https://wa.me/5511933753207",
-      },
-      503,
-    );
-  }
+  // Sem credenciais da InfinitePay a reserva continua sendo criada (o horário fica
+  // segurado e a Mariana confirma o pagamento manualmente pelo painel), em vez de
+  // bloquear todos os agendamentos do site.
+  const config = infinitepayConfig(env);
 
   await expireStaleHolds(env);
   const busy = await busyTimesForDate(env, date);
@@ -172,6 +166,9 @@ export async function onRequestPost({ request, env, ctx }) {
     )
     .run();
 
+  await scheduleEmailEvent(ctx, env, code, "new_booking");
+  await scheduleEmailEvent(ctx, env, code, "payment_pending");
+
   return json(
     {
       hold: {
@@ -183,7 +180,7 @@ export async function onRequestPost({ request, env, ctx }) {
         times,
         totalCents,
         gatewayConfigured: config.configured,
-        environment: config.environment,
+        provider: "infinitepay",
       },
     },
     201,
@@ -200,10 +197,19 @@ export async function onRequestPatch({ request, env, ctx }) {
   if (!row) return error("Não encontramos um agendamento com esses dados.", 404);
   if (row.status === "cancelled") return json({ booking: publicBooking(row), message: "Esse agendamento já está cancelado." });
   if (row.status === "awaiting_payment") return error("Esta reserva ainda não foi confirmada porque o pagamento não foi aprovado.", 409);
-  const refund = await refundPaidBooking(env, code, "Cancelamento solicitado pelo cliente");
-  if (["failed", "manual_required"].includes(refund.status)) return error(refund.message, 409);
+
+  // Cancelamento de reserva paga: o horário é liberado e o reembolso entra na fila
+  // manual da InfinitePay (a API não estorna; o valor é devolvido pelo App/Conta Web).
+  const refund = await requestRefund(env, ctx, code, "Cancelamento solicitado pelo cliente", "customer");
   const updatedAt = now();
-  await env.DB.prepare("UPDATE bookings SET status = 'cancelled', cancellation_reason = 'cancelled_by_customer', cancelled_at = ?1, updated_at = ?1 WHERE code = ?2").bind(updatedAt, code).run();
+  await env.DB.prepare(
+    "UPDATE bookings SET status = 'cancelled', cancellation_reason = 'cancelled_by_customer', cancelled_at = ?1, updated_at = ?1, payment_status = CASE WHEN payment_status = 'paid' THEN 'refund_pending' ELSE payment_status END WHERE code = ?2",
+  )
+    .bind(updatedAt, code)
+    .run();
   await scheduleEmailEvent(ctx, env, code, "booking_cancelled");
-  return json({ booking: { ...publicBooking(row), status: "cancelled", cancelledAt: updatedAt, paymentStatus: refund.status }, message: refund.message });
+  const message = refund.status === "manual_required"
+    ? "Agendamento cancelado. O reembolso foi registrado e será devolvido pela Mariana em até 5 dias úteis."
+    : refund.message || "Agendamento cancelado.";
+  return json({ booking: { ...publicBooking(row), status: "cancelled", cancelledAt: updatedAt, paymentStatus: refund.status === "refunded" ? "refunded" : "refund_pending" }, message });
 }

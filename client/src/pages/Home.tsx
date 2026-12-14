@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import QRCode from "qrcode";
 import { useLocation } from "wouter";
 import { CalendarDays, Camera, Check, ChevronDown, ClipboardCheck, Clock3, Footprints, Heart, Instagram, MapPin, Menu, MessageCircle, PawPrint, ShieldCheck, Sparkles, Star, Stethoscope, Utensils, House, X } from "lucide-react";
 
@@ -18,7 +17,7 @@ const faqs = [
   ["Como funciona a visita domiciliar?", "Você escolhe o serviço, a data e quantos horários quiser no mesmo dia. Durante cada visita, seu pet recebe os cuidados combinados e você recebe atualizações."],
   ["Posso agendar mais de um horário no mesmo dia?", "Sim. Na etapa de horário você pode marcar vários horários para a mesma data — por exemplo 09:00 e 17:00 — e o valor é calculado por visita."],
   ["Quando minha reserva é confirmada?", "A reserva só é gerada depois que o pagamento integral é conferido pela Mariana. Antes disso o horário fica apenas segurado por 30 minutos."],
-  ["Como funciona o PIX?", "O QR Code Pix é gerado pelo Asaas somente depois que você escolhe Pix. O pagamento cai na conta Asaas configurada e a reserva é confirmada após a aprovação."],
+  ["Como funciona o pagamento?", "Depois de escolher os serviços e os horários, você é levado ao checkout seguro da InfinitePay e paga com Pix ou cartão de crédito em até 12x. A reserva é confirmada automaticamente depois que o backend valida o pagamento na InfinitePay."],
   ["Posso cancelar um agendamento?", "Sim. Em Minhas reservas, informe o WhatsApp usado no cadastro para consultar os agendamentos confirmados e cancelar uma reserva ativa."],
 ];
 const iconFor = (id: string) => ({ banho: "🫧", fluido: "💧", pos: "🩺", alimentacao: "🥣", higiene: "🧼", passeios: "🐾", especiais: "🩺" }[id] || "🏡");
@@ -40,10 +39,11 @@ const money = (value: number) => value.toLocaleString("pt-BR", { style: "currenc
 const tomorrow = () => { const date = new Date(Date.now() + 86400000); return date.toISOString().slice(0, 10); };
 const formatDate = (value: string) => String(value || "").split("-").reverse().join("/");
 
-type Hold = { token: string; expiresAt: string; holdMinutes: number; serviceLabel: string; date: string; times: string[]; totalCents: number; gatewayConfigured: boolean; pixConfigured?: boolean; environment: string };
+type Hold = { token: string; expiresAt: string; holdMinutes: number; serviceLabel: string; date: string; times: string[]; totalCents: number; gatewayConfigured: boolean; provider?: string };
 type Address = { cep: string; state: string; city: string; neighborhood: string; street: string; number: string; complement: string; reference: string };
 type Booking = { code: string; customerName: string; phone: string; petName: string; address?: Address | null; serviceLabel: string; appointmentDate: string; appointmentTime: string; appointmentTimes?: string[]; totalCents: number; paymentCents?: number; status: string; paymentStatus: string };
-type PaymentTransaction = { id: string; method: string; installments: number; amountCents: number; status: string; invoiceUrl?: string | null; pixPayload?: string | null; pixImage?: string | null; pixExpiration?: string | null; bankSlipUrl?: string | null; bankSlipLine?: string | null };
+type PaymentTransaction = { id: string; provider?: string; method: string; installments: number; amountCents: number; status: string; checkoutUrl?: string | null; transactionNsu?: string | null; captureMethod?: string | null; orderNsu?: string };
+const paymentStatusText = (status: string) => ({ pending: "Aguardando pagamento", approved: "Pagamento aprovado", refused: "Pagamento recusado", expired: "Pagamento expirado", cancelled: "Pagamento cancelado", refund_pending: "Reembolso solicitado", refunded: "Reembolso concluído", review: "Em análise" }[status] || status);
 type Diagnosis = { title?: string; message?: string; action?: string; code?: string; status?: number };
 
 async function readApiResponse(response: Response): Promise<Record<string, any>> {
@@ -73,8 +73,6 @@ export default function Home() {
   const [form, setForm] = useState({ customerName: "", phone: "", petName: "", petType: "Cães", otherPetType: "", address: { cep: "", state: "", city: "", neighborhood: "", street: "", number: "", complement: "", reference: "" } as Address });
   const [hold, setHold] = useState<Hold | null>(null);
   const [booking, setBooking] = useState<Booking | null>(null);
-  const [pixPayload, setPixPayload] = useState("");
-  const [qrDataUrl, setQrDataUrl] = useState("");
   const [lookup, setLookup] = useState({ code: "", phone: "" });
   const [foundBookings, setFoundBookings] = useState<Booking[]>([]);
   const [cancelNotice, setCancelNotice] = useState("");
@@ -108,8 +106,6 @@ export default function Home() {
 
   const toggleService = (id: string) => setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   const toggleTime = (value: string) => setTimes(current => current.includes(value) ? current.filter(item => item !== value) : [...current, value].sort().slice(0, maxTimes));
-
-  useEffect(() => { if (pixPayload) QRCode.toDataURL(pixPayload, { width: 230, margin: 1, color: { dark: "#392b2d", light: "#ffffff" } }).then(setQrDataUrl).catch(() => setQrDataUrl("")); }, [pixPayload]);
 
   useEffect(() => {
     if (!hold?.expiresAt || step !== 4) return;
@@ -162,27 +158,31 @@ export default function Home() {
       if (!response.ok) throw new Error(data.error || "Não foi possível iniciar o agendamento.");
       setHold(data.hold);
       setStep(4);
-      setPaymentNotice("Escolha Pix, cartão ou boleto para gerar a cobrança no Asaas. O QR Code só aparece depois que você escolher Pix.");
+      setPaymentNotice("Escolha Pix ou cartão. Você será levado ao checkout seguro da InfinitePay e o horário fica segurado por 30 minutos.");
     } catch (error) { setNotice(error instanceof Error ? error.message : "Não foi possível iniciar o agendamento."); } finally { setSubmitting(false); }
   }
 
-  async function startPayment(method: "PIX" | "BOLETO" | "CREDIT_CARD", installments = 1, token?: string) {
-    const activeToken = token || hold?.token;
+  async function startPayment(method: "PIX" | "CREDIT_CARD") {
+    const activeToken = hold?.token;
     if (!activeToken) return;
     setPaymentLoading(true); setPaymentNotice(""); setPaymentDiagnosis(null);
     try {
-      const response = await fetch("/api/payments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: activeToken, method, installments }) });
+      const response = await fetch("/api/payments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: activeToken, method }) });
       const data = await readApiResponse(response);
       if (!response.ok) {
         setPaymentDiagnosis(data.diagnosis || null);
         throw new Error(data.error || "Não foi possível iniciar o pagamento.");
       }
       if (data.paid && data.booking) { setBooking(data.booking); setPaid(true); setStep(5); return; }
-      setPaymentTransaction(data.transaction);
-      if (data.transaction?.pixPayload) {
-        setPixPayload(data.transaction.pixPayload);
+      if (data.checkoutUrl) {
+        setPaymentTransaction(data.transaction || null);
+        try { window.sessionStorage.setItem("diniz_checkout_token", activeToken); } catch { /* ignora navegador sem storage */ }
+        setPaymentNotice("Abrindo o checkout seguro da InfinitePay...");
+        window.location.assign(data.checkoutUrl);
+        return;
       }
-      setPaymentNotice(method === "PIX" ? "Pix gerado pelo Asaas no valor integral. A reserva será confirmada quando o pagamento for aprovado." : "Cobrança criada. A reserva será confirmada quando o pagamento for aprovado pelo provedor.");
+      setPaymentTransaction(data.transaction || null);
+      setPaymentNotice("Cobrança criada. A reserva será confirmada assim que o pagamento for validado pela InfinitePay.");
     } catch (error) { setPaymentNotice(error instanceof Error ? error.message : "Não foi possível iniciar o pagamento."); } finally { setPaymentLoading(false); }
   }
 
@@ -195,21 +195,12 @@ export default function Home() {
       const latest = data.transactions?.[0];
       if (latest) setPaymentTransaction(latest);
       if (data.confirmed && data.booking) { setBooking(data.booking); setPaid(true); setStep(5); }
-      else setPaymentNotice("Pagamento ainda não identificado. A confirmação manual ocorre depois da conferência do recebimento.");
+      else setPaymentNotice("O pagamento ainda não foi identificado. A confirmação automática pode levar alguns segundos após a aprovação no checkout.");
     } catch { setPaymentNotice("Não foi possível consultar o pagamento agora."); } finally { setPaymentLoading(false); }
   }
 
   function resetBooking() {
-    setHold(null); setBooking(null); setPaid(false); setStep(1); setPaymentTransaction(null); setPaymentNotice(""); setPaymentDiagnosis(null); setPixPayload(""); setNotice("");
-  }
-
-  async function copyPix(value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      setPaymentNotice("Código Pix copiado. Cole-o no aplicativo do seu banco.");
-    } catch {
-      setPaymentNotice("Não foi possível copiar automaticamente. Selecione o código Pix e copie manualmente.");
-    }
+    setHold(null); setBooking(null); setPaid(false); setStep(1); setPaymentTransaction(null); setPaymentNotice(""); setPaymentDiagnosis(null); setNotice("");
   }
 
   async function findBooking(event: React.FormEvent) {
@@ -242,7 +233,7 @@ export default function Home() {
       <section id="diferenciais" className="difference-section section-pad"><div className="difference-copy"><p className="eyebrow">Nossos diferenciais</p><h2>Presença que traz<br /><em>tranquilidade.</em></h2><p>O pet sitter acompanha o animal no ambiente em que ele já se sente seguro, mantendo hábitos e cuidados combinados com a família.</p><div className="difference-list">{differentiators.map(text => <span key={text}><ShieldCheck size={16} /> {text}</span>)}</div></div><div className="difference-note"><span className="secure-card-icon"><Stethoscope size={22} /></span><h3>Responsabilidade em cada visita</h3><p>O serviço de Pet Sitter não substitui consultas, diagnósticos ou procedimentos veterinários. Em caso de necessidade, o tutor é avisado para buscar atendimento profissional.</p></div></section>
       <section id="sobre" className="about-section section-pad"><div className="about-photo about-gallery"><div className="about-gallery-track">{[1, 2, 3, 4, 1, 2, 3, 4].map((photo, index) => <img key={`${photo}-${index}`} src={`/assets/mariana-pet-0${photo}.jpeg`} alt={`Mariana cuidando de um paciente ${photo}`} />)}</div><div className="mini-badge"><PawPrint size={16} /> Mariana + seus pacientes</div><span className="gallery-hint">passe o mouse para pausar</span></div><div className="about-copy"><p className="eyebrow">Quem cuida do seu pet</p><h2>Mais que cuidado.<br /><em>Presença.</em></h2><p>Eu sou a Mariana, apaixonada por animais e fundadora da Diniz Sitter. Criei este espaço para que você possa viajar, trabalhar ou simplesmente respirar tranquilo sabendo que seu melhor amigo está em boas mãos.</p><p>Meu trabalho respeita a rotina de cada animal e transforma cada visita em um momento seguro, leve e cheio de carinho.</p><a className="text-link" href="#contato">Vamos conversar <span>→</span></a><div className="signature">Mariana <small>Diniz Sitter</small></div></div></section>
       <section id="agendamento" className="booking-section section-pad">
-        <div className="booking-intro"><p className="eyebrow">Agendamento fácil e seguro</p><h2>Reserve um momento<br /><em>de cuidado.</em></h2><p>Escolha o serviço, um ou mais horários no mesmo dia e pague o valor integral pelo Asaas. A reserva é confirmada somente após a aprovação real do pagamento.</p><div className="booking-steps"><span className={step >= 1 ? "active" : ""}>01 <small>Serviço</small></span><i /><span className={step >= 2 ? "active" : ""}>02 <small>Horários</small></span><i /><span className={step >= 3 ? "active" : ""}>03 <small>Seus dados</small></span><i /><span className={step >= 4 ? "active" : ""}>04 <small>Pagamento</small></span></div></div>
+        <div className="booking-intro"><p className="eyebrow">Agendamento fácil e seguro</p><h2>Reserve um momento<br /><em>de cuidado.</em></h2><p>Escolha o serviço, um ou mais horários no mesmo dia e pague o valor integral no checkout seguro da InfinitePay (Pix ou cartão). A reserva é confirmada somente depois que o backend valida o pagamento.</p><div className="booking-steps"><span className={step >= 1 ? "active" : ""}>01 <small>Serviço</small></span><i /><span className={step >= 2 ? "active" : ""}>02 <small>Horários</small></span><i /><span className={step >= 3 ? "active" : ""}>03 <small>Seus dados</small></span><i /><span className={step >= 4 ? "active" : ""}>04 <small>Pagamento</small></span></div></div>
         <div className="booking-card">
           <div className="booking-card-head"><span>Seu agendamento</span><span className="secure-label"><ShieldCheck size={15} /> seguro</span></div>
           {step === 1 && <div className="booking-body"><label className="field-label">1. Escolha seus serviços</label>{services.map(service => <button className={selected.includes(service.id) ? "pick-row selected" : "pick-row"} key={service.id} onClick={() => toggleService(service.id)}><span className="pick-check">{selected.includes(service.id) && <Check size={15} />}</span><span className="pick-emoji">{iconFor(service.id)}</span><span className="pick-text"><b>{service.title}</b><small>{service.category} · {service.duration} min</small></span><strong>{money(service.price)}</strong></button>)}<div className="summary-box"><div><span>Valor por visita</span><b>{money(perVisit)}</b></div><small>{duration} min por visita · você escolhe os horários na próxima etapa</small></div><button className="button full" disabled={!selected.length} onClick={() => setStep(2)}>Escolher data e horários <span>→</span></button></div>}
@@ -254,14 +245,10 @@ export default function Home() {
             <div className="summary-box booking-confirm"><div><span>Valor total</span><b>{money(hold?.totalCents ? hold.totalCents / 100 : total)}</b></div><small>{hold ? `${formatDate(hold.date)} às ${hold.times.join(", ")} · ${hold.serviceLabel}` : ""}</small>{remaining && <small>{remaining === "expirado" ? "O prazo para pagamento expirou. Faça um novo agendamento." : `Horário segurado por ${remaining}`}</small>}</div>
             {paymentDiagnosis && <p className="inline-notice error"><b>{paymentDiagnosis.title}.</b> {paymentDiagnosis.message} {paymentDiagnosis.action}</p>}
             {paymentNotice && <p className="inline-notice">{paymentNotice}</p>}
-            {paymentTransaction?.status && <p className="inline-notice">Status da cobrança: <b>{paymentTransaction.status === "pending" ? "Aguardando pagamento" : paymentTransaction.status === "expired" ? "Expirada" : paymentTransaction.status}</b></p>}
-            {paymentTransaction?.status === "expired" && <button className="outline-button" type="button" disabled={paymentLoading} onClick={() => startPayment("PIX", 1)}>Gerar novo código Pix</button>}
-            {hold?.gatewayConfigured && <div className="payment-choice"><span className="field-label">Escolha como pagar</span><div className="payment-options"><button className="chosen-time" disabled={paymentLoading} onClick={() => startPayment("PIX")}>Pix</button><button disabled={paymentLoading} onClick={() => startPayment("BOLETO")}>Boleto</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 1)}>Cartão de crédito 1x</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 1)}>Cartão de débito</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 2)}>Crédito 2x</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 3)}>Crédito 3x</button><button disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD", 4)}>Crédito 4x</button></div></div>}
-            {paymentTransaction?.pixImage && <div className="pix-box"><img src={paymentTransaction.pixImage.startsWith("data:") ? paymentTransaction.pixImage : `data:image/png;base64,${paymentTransaction.pixImage}`} alt="QR Code Pix" /><b>Pix integral · {money((paymentTransaction.amountCents || 0) / 100)}</b>{paymentTransaction.pixPayload && <><textarea readOnly value={paymentTransaction.pixPayload} aria-label="Pix copia e cola" onFocus={e => e.currentTarget.select()} /><button className="outline-button" type="button" onClick={() => copyPix(paymentTransaction.pixPayload || "")}>Copiar Pix copia e cola</button></>}<small>Pagamento processado pelo provedor selecionado.</small></div>}
-            {!paymentTransaction?.pixImage && qrDataUrl && paymentTransaction?.method === "PIX" && <div className="pix-box"><img src={qrDataUrl} alt="QR Code Pix Asaas" /><b>Pix integral · {money((paymentTransaction.amountCents || 0) / 100)}</b><textarea readOnly value={paymentTransaction.pixPayload || pixPayload} aria-label="Pix copia e cola" onFocus={e => e.currentTarget.select()} />{(paymentTransaction.pixPayload || pixPayload) && <button className="outline-button" type="button" onClick={() => copyPix(paymentTransaction.pixPayload || pixPayload)}>Copiar Pix copia e cola</button>}<small>Pagamento processado diretamente pela conta Asaas configurada no backend.</small></div>}
-            {paymentTransaction?.bankSlipUrl && <a className="button full" href={paymentTransaction.bankSlipUrl} target="_blank" rel="noreferrer">Abrir boleto bancário</a>}
-            {paymentTransaction?.invoiceUrl && <a className="button full" href={paymentTransaction.invoiceUrl} target="_blank" rel="noreferrer">Abrir checkout seguro do cartão</a>}
-            {paymentTransaction && <button className="outline-button" type="button" disabled={paymentLoading} onClick={refreshPayment}><Clock3 size={14} /> Já paguei, verificar agora</button>}
+            {paymentTransaction?.status && <p className="inline-notice">Status da cobrança: <b>{paymentStatusText(paymentTransaction.status)}</b></p>}
+            {hold?.gatewayConfigured ? <div className="payment-choice"><span className="field-label">Escolha como pagar</span><p className="payment-help">O pagamento é processado pela InfinitePay, no checkout seguro dela. O site não vê nem armazena dados do seu cartão.</p><div className="payment-options"><button className="chosen-time" type="button" disabled={paymentLoading} onClick={() => startPayment("PIX")}>Pagar com Pix</button><button type="button" disabled={paymentLoading} onClick={() => startPayment("CREDIT_CARD")}>Pagar com cartão</button></div><small className="payment-help">Cartão de crédito em até 12x, conforme as opções oferecidas pela InfinitePay no checkout. A reserva é confirmada automaticamente quando o backend valida o pagamento.</small></div> : <p className="inline-notice error">O pagamento online está temporariamente indisponível. Fale com a Mariana pelo WhatsApp para reservar.</p>}
+            {paymentTransaction?.checkoutUrl && <a className="button full" href={paymentTransaction.checkoutUrl} target="_blank" rel="noreferrer">Reabrir o checkout da InfinitePay</a>}
+            {paymentTransaction && paymentTransaction.status === "pending" && <button className="outline-button" type="button" disabled={paymentLoading} onClick={refreshPayment}><Clock3 size={14} /> Já paguei, verificar agora</button>}
             <a className="button full" href="https://wa.me/5511933753207" target="_blank" rel="noreferrer">Falar no WhatsApp <MessageCircle size={17} /></a>
           </div>}
           {step === 5 && <div className="booking-body success-state"><div className="success-icon"><Check size={27} /></div><h3>Reserva confirmada!</h3><p>Pagamento aprovado e horários reservados para você.</p>{booking && <div className="summary-box booking-confirm"><div><span>Código da reserva</span><b>{booking.code}</b></div><small>{formatDate(booking.appointmentDate)} às {(booking.appointmentTimes?.length ? booking.appointmentTimes : [booking.appointmentTime]).join(", ")} · {booking.serviceLabel}</small><small>Guarde este código para consultar ou cancelar em Minhas reservas.</small></div>}{booking?.status === "payment_review" && <p className="inline-notice error">O pagamento foi recebido, mas outro cliente ocupou o mesmo horário enquanto você finalizava. A Mariana vai entrar em contato para reorganizar ou estornar.</p>}<a className="button full" href="/meus-agendamentos">Ver minhas reservas <span>→</span></a><button className="outline-button" type="button" onClick={resetBooking}>Fazer outro agendamento</button></div>}

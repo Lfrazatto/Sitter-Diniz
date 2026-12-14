@@ -1,126 +1,101 @@
-import { AsaasError, asaasConfig, asaasRequest, error, explainAsaasError, isAdmin, json, now } from "../_lib.js";
+import { confirmBooking, error, isAdmin, json, now, publicBooking, readJson } from "../_lib.js";
+import { scheduleEmailEvent } from "../_email.js";
+import { buildTapLink, ensurePaymentSchema, explainInfinitePayError, infinitepayConfig } from "../_infinitepay.js";
+import { completeRefund, requestRefund } from "../_refund.js";
 
-function baseReport(config) {
-  return {
-    environment: config.environment,
-    environmentDeclared: config.environmentDeclared,
-    baseUrl: config.baseUrl,
-    userAgent: config.userAgent,
-    webhookConfigured: config.webhookConfigured,
-    key: config.key,
-    testedAt: now(),
-  };
-}
+const MANUAL_METHODS = {
+  infinite_tap: "InfiniteTap (presencial)",
+  cash: "Dinheiro (presencial)",
+  pix_manual: "Pix manual (conferido no extrato)",
+  transfer: "Transferência bancária",
+  card_manual: "Cartão na maquininha",
+};
 
-function buildChecks(config, { account = null, failure = null } = {}) {
+function checksFor(config) {
   const checks = [];
   checks.push({
-    id: "key_present",
-    label: "Chave carregada da variável protegida do backend",
-    ok: config.key.present && config.key.length > 0,
-    detail: config.key.present ? `ASAAS_API_KEY encontrada (${config.key.length} caracteres).` : "ASAAS_API_KEY não está definida neste ambiente.",
-  });
-  const formatOk = Boolean(config.key.length) && config.key.startsWithDollar && !config.key.hasInternalWhitespace && !config.key.hasBearerPrefix;
-  checks.push({
-    id: "key_format",
-    label: "Formato da chave (o $ inicial preservado, sem espaços nem Bearer)",
-    ok: formatOk,
-    detail: formatOk
-      ? `Formato esperado. Prefixo identificado: ${config.key.prefix === "production" ? "Produção ($aact_prod_)" : config.key.prefix === "sandbox" ? "Sandbox ($aact_hmlg_)" : "não reconhecido"}.`
-      : config.key.notes.map((note) => note.message).join(" ") || "Não foi possível validar o formato.",
+    id: "credentials",
+    label: "Handle ou API Key da InfinitePay carregada no backend",
+    ok: config.configured,
+    detail: config.configured
+      ? `${config.handleConfigured ? "INFINITEPAY_HANDLE definida" : "handle ausente"} · ${config.apiKeyConfigured ? "INFINITEPAY_API_KEY definida" : "API Key ausente"}.`
+      : "Defina INFINITEPAY_HANDLE (InfiniteTag sem o $) ou INFINITEPAY_API_KEY nos secrets do Cloudflare Pages.",
   });
   checks.push({
-    id: "environment_url",
-    label: "URL da API de Produção (https://api.asaas.com/v3)",
-    ok: config.environment === "production" && config.baseUrl === "https://api.asaas.com/v3",
-    detail: `Ambiente configurado: ${config.environment}. URL usada: ${config.baseUrl}.`,
+    id: "handle_format",
+    label: "Handle sem o símbolo $ e sem espaços",
+    ok: !config.handleConfigured || (!config.handle.startsWith("$") && !/\s/.test(config.handle)),
+    detail: config.handleConfigured
+      ? (config.handleHadDollar ? "A handle foi salva com o $; o backend removeu o símbolo automaticamente." : `Handle usada: ${config.handle}.`)
+      : "Sem handle: a conta será identificada pela API Key.",
   });
   checks.push({
-    id: "environment_match",
-    label: "Ambiente da chave igual ao ambiente da URL",
-    ok: !config.environmentMismatch,
-    detail: config.environmentMismatch
-      ? `A chave tem prefixo de ${config.key.prefix === "sandbox" ? "Sandbox" : "Produção"}, mas o backend está configurado para ${config.environment}.`
-      : "Prefixo da chave compatível com o ambiente configurado.",
+    id: "api_key_format",
+    label: "API Key no formato inchk_ (opcional, mas necessária para options)",
+    ok: !config.apiKeyConfigured || (config.apiKey.startsWith("inchk_") && config.apiKey.length >= 20),
+    detail: config.apiKeyConfigured
+      ? (config.apiKey.startsWith("inchk_") ? `Chave inchk_ com ${config.apiKey.length} caracteres.` : "A chave não começa com inchk_; confira se copiou a chave do Checkout Integrado.")
+      : "Sem API Key: o link não pode usar single_payment nem valid_until.",
   });
   checks.push({
-    id: "backend_only",
-    label: "Requisição feita exclusivamente pelo backend",
-    ok: true,
-    detail: "A chave existe apenas no runtime do Cloudflare Pages (Pages Functions). Nenhuma chamada autenticada é feita pelo navegador.",
+    id: "options",
+    label: "Link com pagamento único e expiração junto ao hold de 30 minutos",
+    ok: config.optionsEnabled,
+    detail: config.optionsEnabled
+      ? "options.single_payment e options.valid_until serão enviados em cada link."
+      : "Sem API Key o link aceita mais de um pagamento e nunca expira. Recomenda-se criar a chave em Configurações do Checkout.",
   });
   checks.push({
-    id: "authentication",
-    label: "GET /v3/myAccount respondendo HTTP 200",
-    ok: Boolean(account),
-    detail: account ? `HTTP 200 · conta ${account.name || account.email || "identificada"} validada em ${new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}.` : failure ? `${failure.title}: ${failure.message}` : "Ainda não validado.",
+    id: "base_url",
+    label: "URL base oficial (https://api.checkout.infinitepay.io)",
+    ok: config.baseUrl === "https://api.checkout.infinitepay.io",
+    detail: `URL usada: ${config.baseUrl}.`,
   });
   checks.push({
     id: "webhook",
-    label: "Webhook de confirmação configurado",
-    ok: config.webhookConfigured,
-    detail: config.webhookConfigured ? "ASAAS_WEBHOOK_TOKEN definido; o webhook confirma a reserva automaticamente." : "Sem ASAAS_WEBHOOK_TOKEN a confirmação depende da reconciliação por consulta ao Asaas.",
+    label: "Webhook público configurado",
+    ok: Boolean(config.siteUrl),
+    detail: `Webhook enviado nos links: ${config.siteUrl}/api/payments/webhook. Sem assinatura: todo aviso é confirmado em /payment_check.`,
+  });
+  checks.push({
+    id: "backend_only",
+    label: "Credencial usada apenas no backend",
+    ok: true,
+    detail: "Nenhuma chamada autenticada é feita pelo navegador; a chave nunca entra no bundle.",
   });
   return checks;
 }
 
-async function runDiagnostics(env) {
-  const config = asaasConfig(env);
-  const base = baseReport(config);
+function diagnostics(env) {
+  const config = infinitepayConfig(env);
+  const checks = checksFor(config);
+  return json({
+    ok: checks.every((check) => check.ok),
+    status: config.configured ? "configured" : "missing_credentials",
+    provider: "infinitepay",
+    environment: "production",
+    baseUrl: config.baseUrl,
+    siteUrl: config.siteUrl,
+    handle: config.handle || null,
+    apiKeyConfigured: config.apiKeyConfigured,
+    optionsEnabled: config.optionsEnabled,
+    testedAt: now(),
+    diagnosis: config.configured ? null : explainInfinitePayError({ code: "missing_credentials" }),
+    checks,
+    note: "A InfinitePay não oferece ambiente de testes. A validação real é uma compra de baixo valor (mínimo R$ 1,00), que pode ser estornada depois no App.",
+  });
+}
 
-  if (!config.configured) {
-    const diagnosis = explainAsaasError({ source: "config", code: "access_token_not_found" });
-    return json({ ok: false, status: "missing_credentials", ...base, httpStatus: null, code: "access_token_not_found", asaasMessage: null, diagnosis, checks: buildChecks(config, { failure: diagnosis }) });
-  }
-
+function parseEvents(value) {
   try {
-    const started = Date.now();
-    const account = await asaasRequest(env, "/myAccount", { method: "GET" });
-    const safeAccount = {
-      name: account?.name || account?.company || null,
-      email: account?.email || null,
-      walletId: account?.walletId || null,
-      accountNumber: account?.accountNumber || null,
-    };
-    return json({
-      ok: true,
-      status: "connected",
-      ...base,
-      httpStatus: 200,
-      latencyMs: Date.now() - started,
-      code: null,
-      asaasMessage: null,
-      diagnosis: null,
-      account: safeAccount,
-      checks: buildChecks(config, { account: safeAccount }),
-    });
-  } catch (cause) {
-    const diagnosis = cause instanceof AsaasError ? cause.diagnosis : explainAsaasError({ status: 0, code: "network_error", description: cause instanceof Error ? cause.message : "" });
-    return json({
-      ok: false,
-      status: "failed",
-      ...base,
-      httpStatus: cause instanceof AsaasError ? cause.status || null : null,
-      code: cause instanceof AsaasError ? cause.code : "network_error",
-      asaasMessage: cause instanceof AsaasError ? cause.description || null : null,
-      diagnosis,
-      checks: buildChecks(config, { failure: diagnosis }),
-    });
+    const list = JSON.parse(value || "[]");
+    return Array.isArray(list) ? list.slice(-10) : [];
+  } catch {
+    return [];
   }
 }
 
-export async function onRequestPost({ request, env }) {
-  if (!(await isAdmin(request, env))) return error("Não autorizado.", 401);
-  return runDiagnostics(env);
-}
-
-export async function onRequestGet({ request, env }) {
-  if (!(await isAdmin(request, env))) return error("Não autorizado.", 401);
-  const url = new URL(request.url);
-  if (url.searchParams.get("test") === "1") return runDiagnostics(env);
-  if (!env.DB) return error("Banco não configurado.", 503);
-  const status = String(url.searchParams.get("status") || "").trim();
-  const method = String(url.searchParams.get("method") || "").trim();
+async function listTransactions(env, { status, method }) {
   const filters = [];
   const values = [];
   if (status) {
@@ -133,24 +108,153 @@ export async function onRequestGet({ request, env }) {
   }
   const where = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
   const result = await env.DB.prepare(
-    `SELECT p.*, b.customer_name, b.service_label, b.appointment_date, b.appointment_time FROM payment_transactions p LEFT JOIN bookings b ON b.code = p.booking_code ${where} ORDER BY p.created_at DESC LIMIT 300`,
+    `SELECT p.*, b.customer_name, b.service_label, b.appointment_date, b.appointment_time, b.status AS booking_status
+       FROM payment_transactions p LEFT JOIN bookings b ON b.code = p.booking_code
+       ${where} ORDER BY p.created_at DESC LIMIT 300`,
   )
     .bind(...values)
     .all();
-  const transactions = (result.results || []).map((row) => ({
+  return (result.results || []).map((row) => ({
     id: row.id,
     bookingCode: row.booking_code,
     customerName: row.customer_name,
     serviceLabel: row.service_label,
     appointmentDate: row.appointment_date,
     appointmentTime: row.appointment_time,
+    bookingStatus: row.booking_status,
+    provider: row.provider,
     method: row.method,
     installments: row.installments,
     amountCents: row.amount_cents,
     status: row.status,
-    providerPaymentId: row.provider_payment_id,
+    checkoutUrl: row.invoice_url,
+    orderNsu: row.external_reference,
+    transactionNsu: row.provider_transaction_nsu || row.provider_payment_id || null,
+    slug: row.provider_slug || null,
+    captureMethod: row.capture_method || null,
+    confirmationMode: row.confirmation_mode || null,
+    refundStatus: row.refund_status || null,
+    refundReceiptUrl: row.refund_receipt_url || null,
+    refundRequestedAt: row.refund_requested_at || null,
+    refundedAt: row.refunded_at || null,
+    events: parseEvents(row.provider_events),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }));
-  return json({ transactions, gateway: { configured: asaasConfig(env).configured, environment: asaasConfig(env).environment, webhookConfigured: asaasConfig(env).webhookConfigured } });
+}
+
+export async function onRequestGet({ request, env }) {
+  if (!(await isAdmin(request, env))) return error("Não autorizado.", 401);
+  const url = new URL(request.url);
+  if (url.searchParams.get("test") === "1") return diagnostics(env);
+  if (!env.DB) return error("Banco não configurado.", 503);
+  await ensurePaymentSchema(env);
+  const transactions = await listTransactions(env, { status: url.searchParams.get("status") || "", method: url.searchParams.get("method") || "" });
+  const config = infinitepayConfig(env);
+  return json({
+    transactions,
+    gateway: {
+      provider: "infinitepay",
+      configured: config.configured,
+      handleConfigured: config.handleConfigured,
+      apiKeyConfigured: config.apiKeyConfigured,
+      optionsEnabled: config.optionsEnabled,
+      baseUrl: config.baseUrl,
+      siteUrl: config.siteUrl,
+      webhookUrl: `${config.siteUrl}/api/payments/webhook`,
+      environment: "production",
+    },
+  });
+}
+
+export async function onRequestPost({ request, env, ctx }) {
+  if (!(await isAdmin(request, env))) return error("Não autorizado.", 401);
+  if (!env.DB) return error("Banco não configurado.", 503);
+  await ensurePaymentSchema(env);
+  const body = await readJson(request);
+  const action = String(body?.action || "diagnostics");
+  const code = String(body?.code || "").trim().toUpperCase();
+
+  if (action === "diagnostics") return diagnostics(env);
+
+  if (action === "tap_link") {
+    const booking = await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 LIMIT 1").bind(code).first();
+    if (!booking) return error("Agendamento não encontrado.", 404);
+    if (booking.status === "cancelled") return error("Não é possível cobrar um agendamento cancelado.", 409);
+    const config = infinitepayConfig(env);
+    const tapMethod = String(body?.method || "credit") === "debit" ? "debit" : "credit";
+    const installments = Math.min(12, Math.max(1, Number(body?.installments) || 1));
+    const orderId = `${booking.code}-TAP-${Date.now().toString(36).toUpperCase()}`;
+    const resultUrl = `${config.siteUrl}/api/payments/tap-return?order=${encodeURIComponent(orderId)}`;
+    const deeplink = buildTapLink({
+      handle: config.handle,
+      docNumber: String(env.INFINITEPAY_DOC_NUMBER || ""),
+      amountCents: booking.total_cents,
+      method: tapMethod,
+      installments,
+      orderId,
+      resultUrl,
+    });
+    const createdAt = now();
+    await env.DB.prepare(
+      `INSERT INTO payment_transactions (id, booking_code, provider, method, installments, amount_cents, status, confirmation_mode, external_reference, provider_events, created_at, updated_at)
+       VALUES (?1, ?2, 'infinitetap', 'INFINITE_TAP', ?3, ?4, 'pending', 'admin', ?5, ?6, ?7, ?7)`,
+    )
+      .bind(crypto.randomUUID(), booking.code, tapMethod === "debit" ? 1 : installments, booking.total_cents, orderId, JSON.stringify([{ at: createdAt, event: "tap_link_created", status: "pending", source: "admin" }]), createdAt)
+      .run();
+    return json({
+      deeplink,
+      orderId,
+      message: "Abra o link no celular com o app InfinitePay instalado. A venda só é registrada como paga depois que a Mariana confirmar o comprovante/NSU no painel.",
+    });
+  }
+
+  if (action === "manual_payment") {
+    const booking = await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 LIMIT 1").bind(code).first();
+    if (!booking) return error("Agendamento não encontrado.", 404);
+    if (booking.status === "cancelled") return error("Não é possível registrar pagamento de um agendamento cancelado.", 409);
+    if (booking.payment_status === "paid") return error("Este agendamento já está pago.", 409);
+    const method = String(body?.method || "");
+    if (!MANUAL_METHODS[method]) return error("Informe uma forma de pagamento presencial válida.");
+    const amountCents = Math.round(Number(body?.amountCents ?? booking.total_cents));
+    if (!Number.isInteger(amountCents) || amountCents < 100 || amountCents > 1000000) return error("Informe um valor entre R$ 1,00 e R$ 10.000,00.");
+    const transactionId = String(body?.transactionId || "").trim().slice(0, 120) || null;
+    const note = String(body?.note || "").trim().slice(0, 300) || null;
+    const createdAt = now();
+    const id = crypto.randomUUID();
+    await env.DB.prepare(
+      `INSERT INTO payment_transactions (id, booking_code, provider, method, installments, amount_cents, status, confirmation_mode, provider_transaction_nsu, external_reference, provider_events, created_at, updated_at)
+       VALUES (?1, ?2, 'manual', ?3, 1, ?4, 'approved', 'admin', ?5, ?6, ?7, ?8, ?8)`,
+    )
+      .bind(
+        id,
+        code,
+        MANUAL_METHODS[method],
+        amountCents,
+        transactionId,
+        `manual-${code}-${Date.now().toString(36).toUpperCase()}`,
+        JSON.stringify([{ at: createdAt, event: "manual_payment", status: "approved", source: "admin", note }]),
+        createdAt,
+      )
+      .run();
+    const confirmed = await confirmBooking(env, code, { paid: true });
+    await scheduleEmailEvent(ctx, env, code, "booking_confirmed");
+    await scheduleEmailEvent(ctx, env, code, "payment_confirmed");
+    await env.DB.prepare("INSERT INTO admin_audit (id, action, booking_code, created_at) VALUES (?1, 'manual_payment_confirmed', ?2, ?3)").bind(crypto.randomUUID(), code, createdAt).run();
+    return json({ booking: publicBooking(confirmed), message: "Pagamento presencial registrado como confirmação administrativa (separada da confirmação automática da operadora)." });
+  }
+
+  if (action === "refund_request") {
+    const result = await requestRefund(env, ctx, code, String(body?.reason || "Cancelamento solicitado pela administração"), "admin");
+    if (result.status === "not_found") return error(result.message, 404);
+    return json(result);
+  }
+
+  if (action === "refund_complete") {
+    const result = await completeRefund(env, ctx, code, { note: body?.note, receiptUrl: body?.receiptUrl });
+    if (result.status === "not_found") return error(result.message, 404);
+    return json(result);
+  }
+
+  return error("Ação inválida.");
 }

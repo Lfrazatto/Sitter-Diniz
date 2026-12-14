@@ -1,6 +1,7 @@
 import { confirmBooking, error, isAdmin, json, now, publicBooking, readJson } from "../_lib.js";
 import { scheduleEmailEvent } from "../_email.js";
-import { refundPaidBooking } from "../_refund.js";
+import { ensurePaymentSchema } from "../_infinitepay.js";
+import { requestRefund } from "../_refund.js";
 
 export async function onRequestGet({ request, env }) {
   if (!(await isAdmin(request, env))) return error("Não autorizado.", 401);
@@ -12,6 +13,7 @@ export async function onRequestGet({ request, env }) {
 export async function onRequestPatch({ request, env, ctx }) {
   if (!(await isAdmin(request, env))) return error("Não autorizado.", 401);
   if (!env.DB) return error("Banco não configurado.", 503);
+  await ensurePaymentSchema(env);
   const body = await readJson(request);
   const code = String(body?.code || "").trim().toUpperCase();
   const action = String(body?.action || "");
@@ -33,24 +35,40 @@ export async function onRequestPatch({ request, env, ctx }) {
   if (action === "cancel") {
     if (row.status === "cancelled") return json({ booking: publicBooking(row), message: "Esse agendamento já está cancelado." });
     let cancellationMessage = "Atendimento cancelado; não havia pagamento aprovado para estornar.";
-    if (row.status !== "awaiting_payment") {
-      const refund = await refundPaidBooking(env, code, "Cancelamento solicitado pela administradora");
-      if (["failed", "manual_required"].includes(refund.status)) return error(refund.message, 409);
+    if (row.payment_status === "paid" || row.status === "confirmed" || row.status === "payment_review") {
+      const refund = await requestRefund(env, ctx, code, "Cancelamento solicitado pela administração", "admin");
       cancellationMessage = refund.message;
     }
-    await env.DB.prepare("UPDATE bookings SET status = 'cancelled', cancellation_reason = 'cancelled_by_admin', cancelled_at = ?1, updated_at = ?1 WHERE code = ?2").bind(updatedAt, code).run();
+    await env.DB.prepare(
+      "UPDATE bookings SET status = 'cancelled', cancellation_reason = 'cancelled_by_admin', cancelled_at = ?1, updated_at = ?1, payment_status = CASE WHEN payment_status = 'paid' THEN 'refund_pending' ELSE payment_status END WHERE code = ?2",
+    )
+      .bind(updatedAt, code)
+      .run();
     await env.DB.prepare("INSERT INTO admin_audit (id, action, booking_code, created_at) VALUES (?1, 'cancel_booking', ?2, ?3)").bind(crypto.randomUUID(), code, updatedAt).run();
     await scheduleEmailEvent(ctx, env, code, "booking_cancelled");
-    return json({ booking: { ...publicBooking(row), status: "cancelled", cancelledAt: updatedAt }, message: cancellationMessage });
+    return json({ booking: { ...publicBooking(row), status: "cancelled", cancelledAt: updatedAt, paymentStatus: row.payment_status === "paid" ? "refund_pending" : row.payment_status }, message: cancellationMessage });
   }
 
-  // Pagamento recebido: é somente aqui que a reserva passa a existir como confirmada.
+  // Confirmação administrativa: registra uma transação própria (confirmation_mode = admin),
+  // separada da confirmação automática da operadora, e deixa rastro na auditoria.
+  if (row.payment_status === "paid") return json({ booking: publicBooking(row), message: "Este agendamento já está pago." });
+  const createdAt = now();
+  await env.DB.prepare(
+    `INSERT INTO payment_transactions (id, booking_code, provider, method, installments, amount_cents, status, confirmation_mode, external_reference, provider_events, created_at, updated_at)
+     VALUES (?1, ?2, 'manual', 'Confirmação administrativa', 1, ?3, 'approved', 'admin', ?4, ?5, ?6, ?6)`,
+  )
+    .bind(
+      crypto.randomUUID(),
+      code,
+      Number(row.total_cents),
+      `admin-${code}-${Date.now().toString(36).toUpperCase()}`,
+      JSON.stringify([{ at: createdAt, event: "admin_confirmation", status: "approved", source: "admin" }]),
+      createdAt,
+    )
+    .run();
   const confirmed = await confirmBooking(env, code, { paid: true });
   await scheduleEmailEvent(ctx, env, code, "booking_confirmed");
   await scheduleEmailEvent(ctx, env, code, "payment_confirmed");
-  await env.DB.batch([
-    env.DB.prepare("INSERT INTO admin_audit (id, action, booking_code, created_at) VALUES (?1, ?2, ?3, ?4)").bind(crypto.randomUUID(), action, code, updatedAt),
-    env.DB.prepare("UPDATE payment_transactions SET status = 'approved', updated_at = ?1 WHERE booking_code = ?2 AND status = 'pending'").bind(updatedAt, code),
-  ]);
-  return json({ booking: publicBooking(confirmed) });
+  await env.DB.prepare("INSERT INTO admin_audit (id, action, booking_code, created_at) VALUES (?1, ?2, ?3, ?4)").bind(crypto.randomUUID(), action === "mark_confirmed" ? "mark_confirmed" : "mark_paid", code, updatedAt).run();
+  return json({ booking: publicBooking(confirmed), message: "Pagamento confirmado manualmente e registrado como confirmação administrativa." });
 }

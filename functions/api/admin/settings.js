@@ -1,4 +1,5 @@
-import { SERVICE_CATALOG, asaasConfig, configuredServices, error, isAdmin, json, now, privateSetting, readJson, savePrivateSetting, validatePixKey } from "../_lib.js";
+import { SERVICE_CATALOG, configuredServices, error, isAdmin, json, now, privateSetting, readJson, savePrivateSetting, validatePixKey } from "../_lib.js";
+import { infinitepayConfig } from "../_infinitepay.js";
 
 function mask(value) {
   const text = String(value || "");
@@ -12,8 +13,8 @@ export async function onRequestGet({ request, env }) {
   let config = {};
   try { config = raw ? JSON.parse(raw) : {}; } catch { config = {}; }
   const services = Object.entries(await configuredServices(env)).map(([id, service]) => ({ id, ...service }));
-  const gateway = asaasConfig(env);
-  return json({ pixConfigured: Boolean(config.key && config.confirmedAt), pixKeyMasked: mask(config.key), pixKeyType: config.keyType || "EVP", receiverName: config.receiverName || "MARIANA", city: config.city || "OSASCO", pixConfirmedAt: config.confirmedAt || null, services, gateway: { configured: gateway.configured, environment: gateway.environment, webhookConfigured: gateway.webhookConfigured } });
+  const gateway = infinitepayConfig(env);
+  return json({ pixConfigured: Boolean(config.key && config.confirmedAt), pixKeyMasked: mask(config.key), pixKeyType: config.keyType || "EVP", receiverName: config.receiverName || "MARIANA", city: config.city || "OSASCO", pixConfirmedAt: config.confirmedAt || null, services, gateway: { provider: "infinitepay", configured: gateway.configured, handleConfigured: gateway.handleConfigured, apiKeyConfigured: gateway.apiKeyConfigured, optionsEnabled: gateway.optionsEnabled, environment: "production", webhookConfigured: Boolean(gateway.siteUrl) } });
 }
 
 export async function onRequestPut({ request, env }) {

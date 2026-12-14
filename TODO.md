@@ -10,15 +10,15 @@
 - [x] O horário fica segurado por 30 minutos enquanto o pagamento é concluído.
 - [x] A reserva é persistida no Cloudflare D1 apenas depois do pagamento aprovado.
 - [x] O cliente consulta e cancela as reservas confirmadas em `/meus-agendamentos`.
-- [x] A confirmação mostra o QR Code PIX do Asaas no valor integral.
+- [x] O checkout hospedado da InfinitePay processa Pix e cartão no valor integral.
 
 ## Painel `/admin`
 - [x] O admin exige senha e sessão HttpOnly assinada.
 - [x] Mariana vê pré-reservas e reservas confirmadas e pode cancelar, confirmar pagamento manual e apagar.
-- [x] A aba Financeiro testa `/v3/myAccount` e mostra o diagnóstico real do Asaas sem expor a chave.
+- [x] A aba Financeiro verifica handle, API Key, webhook e checklist da InfinitePay sem expor a chave.
 - [x] A aba PIX guarda a chave alternativa cifrada no servidor.
 
 ## Publicação
 - [x] O projeto é publicado pelo GitHub `Lfrazatto/Sitter-Diniz` conectado ao Cloudflare Pages.
 - [x] O Pages usa `pnpm build`, publica `dist/public` e possui binding D1 `DB`.
-- [ ] Mariana deve garantir a chave de Produção válida em `ASAAS_API_KEY` e o webhook cadastrado no Asaas.
+- [ ] Mariana deve cadastrar `INFINITEPAY_HANDLE` (e, se possível, `INFINITEPAY_API_KEY`) nos secrets do Cloudflare Pages.

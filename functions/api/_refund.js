@@ -1,50 +1,91 @@
-import { asaasRequest, now } from "./_lib.js";
+import { now } from "./_lib.js";
+import { scheduleEmailEvent } from "./_email.js";
 
-function refundState(payment) {
-  const refunds = Array.isArray(payment?.refunds) ? payment.refunds : [];
-  if (refunds.some((item) => String(item?.status || "").toUpperCase() === "DONE")) return { status: "refunded", receiptUrl: refunds.find((item) => item?.transactionReceiptUrl)?.transactionReceiptUrl || null };
-  if (refunds.some((item) => ["PENDING", "AWAITING_CRITICAL_ACTION_AUTHORIZATION", "AWAITING_CUSTOMER_EXTERNAL_AUTHORIZATION"].includes(String(item?.status || "").toUpperCase()))) return { status: "refund_pending", receiptUrl: null };
-  if (refunds.some((item) => String(item?.status || "").toUpperCase() === "CANCELLED")) return { status: "approved", receiptUrl: null };
-  return { status: "refund_pending", receiptUrl: null };
+/**
+ * Reembolsos na InfinitePay.
+ *
+ * A API oficial do Checkout Integrado só cria links e consulta status:
+ * estorno e cancelamento são feitos exclusivamente pelo App ou pela Conta Web.
+ * Portanto o sistema registra o pedido de reembolso, avisa a administração e
+ * só marca "reembolso concluído" depois da confirmação humana no painel.
+ */
+
+const PAID_OR_PENDING = ["approved", "refund_pending", "refunded", "review"];
+
+export async function findPaidTransaction(env, bookingCode) {
+  return env.DB.prepare(
+    `SELECT * FROM payment_transactions
+      WHERE booking_code = ?1 AND status IN (${PAID_OR_PENDING.map((_, index) => `?${index + 2}`).join(", ")})
+      ORDER BY created_at DESC LIMIT 1`,
+  )
+    .bind(bookingCode, ...PAID_OR_PENDING)
+    .first();
 }
 
-async function saveRefundState(env, row, state, errorMessage = null) {
+/** Registra o pedido de reembolso (manual) e libera o horário. */
+export async function requestRefund(env, ctx, bookingCode, reason, requestedBy = "admin") {
+  const booking = await env.DB.prepare("SELECT payment_status, status FROM bookings WHERE code = ?1 LIMIT 1").bind(bookingCode).first();
+  const row = await findPaidTransaction(env, bookingCode);
+  const updatedAt = now();
+  if (!row) {
+    return {
+      status: "not_paid",
+      message: booking?.payment_status === "paid"
+        ? "O pagamento foi marcado manualmente como recebido e não há cobrança online vinculada. Confira o comprovante antes de devolver o valor."
+        : "Nenhum pagamento aprovado foi encontrado; não há valor a estornar.",
+    };
+  }
+  if (row.status === "refunded" || row.refund_status === "refunded") {
+    return { status: "refunded", message: "Este pagamento já foi reembolsado.", receiptUrl: row.refund_receipt_url || null };
+  }
+
+  const message = row.provider === "infinitepay"
+    ? "A InfinitePay não oferece estorno pela API. Abra o App ou a Conta Web, faça o estorno da venda e depois clique em “Concluir reembolso” no painel."
+    : "Pagamento registrado manualmente (presencial/InfiniteTap). Faça a devolução combinada com o cliente e depois conclua o reembolso no painel.";
+
+  await env.DB.prepare(
+    `UPDATE payment_transactions
+        SET status = 'refund_pending', refund_status = 'refund_pending',
+            refund_requested_at = COALESCE(refund_requested_at, ?1), refund_error = ?2, updated_at = ?1
+      WHERE id = ?3`,
+  )
+    .bind(updatedAt, message, row.id)
+    .run();
+  await env.DB.prepare("UPDATE bookings SET payment_status = 'refund_pending', updated_at = ?1 WHERE code = ?2").bind(updatedAt, bookingCode).run();
+  await env.DB.prepare("INSERT INTO admin_audit (id, action, booking_code, created_at) VALUES (?1, ?2, ?3, ?4)")
+    .bind(crypto.randomUUID(), `refund_requested_${requestedBy}`, bookingCode, updatedAt)
+    .run();
+  if (ctx?.waitUntil) ctx.waitUntil(scheduleEmailEvent(ctx, env, bookingCode, "payment_pending"));
+
+  return { status: "manual_required", message, transactionId: row.id };
+}
+
+/** Conclui o reembolso depois da confirmação humana. */
+export async function completeRefund(env, ctx, bookingCode, { note, receiptUrl } = {}) {
+  const row = await findPaidTransaction(env, bookingCode);
+  if (!row) return { status: "not_found", message: "Nenhuma cobrança encontrada para este agendamento." };
   const updatedAt = now();
   await env.DB.prepare(
-    "UPDATE payment_transactions SET status = ?1, refund_status = ?2, refund_receipt_url = ?3, refund_error = ?4, refund_requested_at = COALESCE(refund_requested_at, ?5), refunded_at = CASE WHEN ?2 = 'refunded' THEN COALESCE(refunded_at, ?5) ELSE refunded_at END, updated_at = ?5 WHERE id = ?6",
-  ).bind(state.status, state.status, state.receiptUrl, errorMessage, updatedAt, row.id).run();
-  await env.DB.prepare("UPDATE bookings SET payment_status = ?1, updated_at = ?2 WHERE code = ?3").bind(state.status, updatedAt, row.booking_code).run();
-  return state;
+    `UPDATE payment_transactions
+        SET status = 'refunded', refund_status = 'refunded', refund_receipt_url = ?1,
+            refund_error = ?2, refunded_at = COALESCE(refunded_at, ?3), updated_at = ?3
+      WHERE id = ?4`,
+  )
+    .bind(receiptUrl || null, note || null, updatedAt, row.id)
+    .run();
+  await env.DB.prepare("UPDATE bookings SET payment_status = 'refunded', updated_at = ?1 WHERE code = ?2").bind(updatedAt, bookingCode).run();
+  await env.DB.prepare("INSERT INTO admin_audit (id, action, booking_code, created_at) VALUES (?1, 'refund_completed', ?2, ?3)")
+    .bind(crypto.randomUUID(), bookingCode, updatedAt)
+    .run();
+  if (ctx?.waitUntil) ctx.waitUntil(scheduleEmailEvent(ctx, env, bookingCode, "payment_refunded"));
+  return { status: "refunded", message: "Reembolso registrado como concluído.", receiptUrl: receiptUrl || null };
 }
 
-export async function refundPaidBooking(env, bookingCode, reason) {
+/** Compatibilidade: usado pelo cancelamento do cliente e pela administração. */
+export async function refundPaidBooking(env, bookingCode, reason, requestedBy = "admin") {
   const booking = await env.DB.prepare("SELECT payment_status FROM bookings WHERE code = ?1 LIMIT 1").bind(bookingCode).first();
-  const row = await env.DB.prepare(
-    "SELECT * FROM payment_transactions WHERE booking_code = ?1 AND status IN ('approved', 'refund_pending', 'refunded') ORDER BY created_at DESC LIMIT 1",
-  ).bind(bookingCode).first();
-  if (!row) return booking?.payment_status === "paid"
-    ? { status: "manual_required", message: "O pagamento foi marcado como aprovado sem uma cobrança do Asaas vinculada. Não é seguro cancelar automaticamente; confira o comprovante e faça o estorno manualmente." }
-    : { status: "not_paid", message: "Nenhum pagamento aprovado foi encontrado; não há valor para estornar." };
-  if (row.status === "refunded" || row.refund_status === "refunded") return { status: "refunded", message: "O pagamento já foi estornado anteriormente.", receiptUrl: row.refund_receipt_url || null };
-  if (row.method === "BOLETO") return { status: "manual_required", message: "O Asaas exige dados bancários para estornar pagamentos via boleto. Conclua o estorno pelo painel do Asaas antes de cancelar este atendimento." };
-  if (!row.provider_payment_id) return { status: "failed", message: "A cobrança não possui identificador do Asaas para estorno." };
-
-  try {
-    const payment = await asaasRequest(env, `/payments/${encodeURIComponent(row.provider_payment_id)}/refund`, {
-      method: "POST",
-      body: { description: String(reason || "Cancelamento do atendimento Diniz Sitter").slice(0, 500) },
-    });
-    const state = refundState(payment);
-    await saveRefundState(env, row, state);
-    return {
-      ...state,
-      message: state.status === "refunded"
-        ? "Pagamento estornado com sucesso pelo Asaas."
-        : "Estorno solicitado ao Asaas e aguardando conclusão.",
-    };
-  } catch (cause) {
-    const message = cause instanceof Error ? cause.message : "O Asaas recusou o estorno.";
-    await saveRefundState(env, row, { status: "approved", receiptUrl: null }, message);
-    return { status: "failed", message: `Não foi possível estornar agora: ${message}` };
+  if (!booking || booking.payment_status !== "paid") {
+    return { status: "not_paid", message: "Não havia pagamento aprovado para estornar." };
   }
+  return requestRefund(env, null, bookingCode, reason, requestedBy);
 }
