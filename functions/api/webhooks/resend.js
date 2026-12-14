@@ -1,4 +1,5 @@
 import { json } from "../_lib.js";
+import { ensureEmailSchema } from "../_email.js";
 
 const encoder = new TextEncoder();
 
@@ -27,6 +28,7 @@ async function verifySignature(request, payload, secret) {
 }
 
 export async function onRequestPost({ request, env }) {
+  await ensureEmailSchema(env);
   if (!env.DB || !env.RESEND_WEBHOOK_SECRET) return json({ error: "Webhook Resend não configurado." }, 503);
   const payload = await request.text();
   if (!(await verifySignature(request, payload, String(env.RESEND_WEBHOOK_SECRET).trim()))) return json({ error: "Assinatura do webhook inválida." }, 401);

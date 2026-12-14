@@ -291,6 +291,11 @@ const PAYMENT_COLUMNS = [
   ["capture_method", "TEXT"],
   ["confirmation_mode", "TEXT"],
   ["provider_events", "TEXT"],
+  ["refund_status", "TEXT"],
+  ["refund_receipt_url", "TEXT"],
+  ["refund_error", "TEXT"],
+  ["refund_requested_at", "TEXT"],
+  ["refunded_at", "TEXT"],
 ];
 
 let schemaReady = null;

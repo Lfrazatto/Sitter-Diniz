@@ -23,6 +23,57 @@ export function resendConfig(env) {
   };
 }
 
+let emailSchemaReady = null;
+
+/**
+ * Garante as tabelas de notificação (migração 0003). O D1 em produção foi criado
+ * antes dessa migração e não tinha `notification_settings`/`notification_events`,
+ * o que derrubava a criação de reservas com "no such table". A criação é
+ * idempotente e executada uma vez por isolate.
+ */
+export function ensureEmailSchema(env) {
+  if (!env?.DB) return Promise.resolve(false);
+  if (!emailSchemaReady) {
+    emailSchemaReady = (async () => {
+      await env.DB.batch([
+        env.DB.prepare(`CREATE TABLE IF NOT EXISTS notification_events (
+          id TEXT PRIMARY KEY,
+          booking_code TEXT NOT NULL,
+          event_type TEXT NOT NULL,
+          channel TEXT NOT NULL DEFAULT 'email',
+          status TEXT NOT NULL DEFAULT 'pending',
+          attempts INTEGER NOT NULL DEFAULT 0,
+          last_attempt_at TEXT,
+          sent_at TEXT,
+          last_error TEXT,
+          meta_message_id TEXT,
+          provider_message_id TEXT,
+          subject TEXT,
+          recipient TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          UNIQUE(booking_code, event_type)
+        )`),
+        env.DB.prepare(`CREATE TABLE IF NOT EXISTS notification_settings (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )`),
+        env.DB.prepare(`CREATE TABLE IF NOT EXISTS email_webhook_events (
+          id TEXT PRIMARY KEY,
+          event_type TEXT NOT NULL,
+          received_at TEXT NOT NULL
+        )`),
+      ]);
+      return true;
+    })().catch(() => {
+      emailSchemaReady = null;
+      return false;
+    });
+  }
+  return emailSchemaReady;
+}
+
 export function publicEmailConfig(env) {
   const config = resendConfig(env);
   return {
@@ -95,6 +146,7 @@ export async function sendTestEmail(env) {
 
 export async function processEmailEvent(env, eventId) {
   if (!env.DB) return;
+  await ensureEmailSchema(env);
   const event = await env.DB.prepare("SELECT * FROM notification_events WHERE id = ?1 LIMIT 1").bind(eventId).first();
   if (!event || event.channel !== "email" || ["accepted", "delivered"].includes(event.status) || Number(event.attempts || 0) >= 5) return;
   const preference = await env.DB.prepare("SELECT value FROM notification_settings WHERE key = ?1 LIMIT 1").bind(`event_${event.event_type}`).first();
@@ -121,12 +173,18 @@ export async function processEmailEvent(env, eventId) {
 }
 
 export async function scheduleEmailEvent(ctx, env, bookingCode, eventType) {
-  if (!env.DB || !EMAIL_EVENTS.includes(eventType)) return;
-  const preference = await env.DB.prepare("SELECT value FROM notification_settings WHERE key = ?1 LIMIT 1").bind(`event_${eventType}`).first();
-  if (preference?.value === "false") return;
-  const createdAt = now();
-  const id = crypto.randomUUID();
-  await env.DB.prepare("INSERT OR IGNORE INTO notification_events (id, booking_code, event_type, channel, status, created_at, updated_at) VALUES (?1, ?2, ?3, 'email', 'pending', ?4, ?4)").bind(id, bookingCode, eventType, createdAt).run();
-  const row = await env.DB.prepare("SELECT id FROM notification_events WHERE booking_code = ?1 AND event_type = ?2 AND channel = 'email' LIMIT 1").bind(bookingCode, eventType).first();
-  if (row?.id && ctx?.waitUntil) ctx.waitUntil(processEmailEvent(env, row.id));
+  // E-mail é um efeito colateral: nenhuma falha aqui pode impedir a reserva.
+  try {
+    if (!env.DB || !EMAIL_EVENTS.includes(eventType)) return;
+    await ensureEmailSchema(env);
+    const preference = await env.DB.prepare("SELECT value FROM notification_settings WHERE key = ?1 LIMIT 1").bind(`event_${eventType}`).first();
+    if (preference?.value === "false") return;
+    const createdAt = now();
+    const id = crypto.randomUUID();
+    await env.DB.prepare("INSERT OR IGNORE INTO notification_events (id, booking_code, event_type, channel, status, created_at, updated_at) VALUES (?1, ?2, ?3, 'email', 'pending', ?4, ?4)").bind(id, bookingCode, eventType, createdAt).run();
+    const row = await env.DB.prepare("SELECT id FROM notification_events WHERE booking_code = ?1 AND event_type = ?2 AND channel = 'email' LIMIT 1").bind(bookingCode, eventType).first();
+    if (row?.id && ctx?.waitUntil) ctx.waitUntil(processEmailEvent(env, row.id));
+  } catch (cause) {
+    console.error("scheduleEmailEvent", eventType, cause instanceof Error ? cause.message : cause);
+  }
 }

@@ -1,5 +1,5 @@
 import { error, isAdmin, json, now, readJson, savePrivateSetting } from "../_lib.js";
-import { EMAIL_EVENTS, notificationRecipient, processEmailEvent, publicEmailConfig, resendConfig, sendTestEmail, testResendConnection } from "../_email.js";
+import { EMAIL_EVENTS, ensureEmailSchema, notificationRecipient, processEmailEvent, publicEmailConfig, resendConfig, sendTestEmail, testResendConnection } from "../_email.js";
 
 function eventDefaults() { return Object.fromEntries(EMAIL_EVENTS.map((event) => [event, true])); }
 
@@ -11,6 +11,7 @@ async function settings(env) {
 }
 
 export async function onRequestGet({ request, env }) {
+  await ensureEmailSchema(env);
   if (!(await isAdmin(request, env))) return error("Não autorizado.", 401);
   if (!env.DB) return error("Banco não configurado.", 503);
   const url = new URL(request.url);
@@ -35,6 +36,7 @@ export async function onRequestGet({ request, env }) {
 }
 
 export async function onRequestPut({ request, env }) {
+  await ensureEmailSchema(env);
   if (!(await isAdmin(request, env))) return error("Não autorizado.", 401);
   if (!env.DB) return error("Banco não configurado.", 503);
   const body = await readJson(request);
@@ -52,6 +54,7 @@ export async function onRequestPut({ request, env }) {
 }
 
 export async function onRequestPost({ request, env }) {
+  await ensureEmailSchema(env);
   if (!(await isAdmin(request, env))) return error("Não autorizado.", 401);
   if (!env.DB) return error("Banco não configurado.", 503);
   const body = await readJson(request);

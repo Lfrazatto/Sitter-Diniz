@@ -14,8 +14,8 @@ import {
   readJson,
   sha256Hex,
 } from "./_lib.js";
-import { infinitepayConfig } from "./_infinitepay.js";
-import { scheduleEmailEvent } from "./_email.js";
+import { ensurePaymentSchema, infinitepayConfig } from "./_infinitepay.js";
+import { ensureEmailSchema, scheduleEmailEvent } from "./_email.js";
 import { requestRefund } from "./_refund.js";
 
 const VISIBLE_STATUSES = ["confirmed", "payment_review", "cancelled", "refund_pending"];
@@ -74,6 +74,10 @@ export async function onRequestGet({ request, env }) {
 
 export async function onRequestPost({ request, env, ctx }) {
   if (!env.DB) return error("A agenda ainda não está conectada ao banco.", 503);
+  // Bancos anteriores às migrações 0003/0004/0005 precisam das colunas e tabelas
+  // novas antes de qualquer INSERT; a criação é idempotente.
+  await ensurePaymentSchema(env);
+  await ensureEmailSchema(env);
   const body = await readJson(request);
   if (!body) return error("Dados inválidos.");
 
