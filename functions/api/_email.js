@@ -172,6 +172,26 @@ export async function processEmailEvent(env, eventId) {
   }
 }
 
+/**
+ * Reprocessa notificações pendentes/falhas antigas (máximo 5 tentativas).
+ * Chamado de forma oportunista nas rotas de admin e de pagamento, já que o
+ * Cloudflare Pages não tem cron nativo.
+ */
+export async function retryPendingEmails(env, limit = 5) {
+  if (!env.DB) return 0;
+  try {
+    await ensureEmailSchema(env);
+    const stale = new Date(Date.now() - 60000).toISOString();
+    const rows = await env.DB.prepare(
+      "SELECT id FROM notification_events WHERE channel = 'email' AND status IN ('pending','failed') AND attempts < 5 AND updated_at <= ?1 ORDER BY created_at ASC LIMIT ?2",
+    ).bind(stale, limit).all();
+    for (const row of rows.results || []) await processEmailEvent(env, row.id);
+    return (rows.results || []).length;
+  } catch {
+    return 0;
+  }
+}
+
 export async function scheduleEmailEvent(ctx, env, bookingCode, eventType) {
   // E-mail é um efeito colateral: nenhuma falha aqui pode impedir a reserva.
   try {

@@ -151,7 +151,24 @@ export async function onRequestGet({ request, env }) {
   await ensurePaymentSchema(env);
   const transactions = await listTransactions(env, { status: url.searchParams.get("status") || "", method: url.searchParams.get("method") || "" });
   const config = infinitepayConfig(env);
+
+  const stats = await env.DB.prepare(`SELECT
+      SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
+      SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) AS approved,
+      SUM(CASE WHEN status IN ('refused','error') THEN 1 ELSE 0 END) AS failed,
+      SUM(CASE WHEN status = 'review' THEN 1 ELSE 0 END) AS review,
+      SUM(CASE WHEN refund_status = 'refund_pending' THEN 1 ELSE 0 END) AS refunds,
+      COALESCE(SUM(CASE WHEN status = 'approved' THEN amount_cents ELSE 0 END), 0) AS approved_cents
+    FROM payment_transactions`).first();
   return json({
+    stats: {
+      pending: Number(stats?.pending || 0),
+      approved: Number(stats?.approved || 0),
+      failed: Number(stats?.failed || 0),
+      review: Number(stats?.review || 0),
+      refunds: Number(stats?.refunds || 0),
+      approvedCents: Number(stats?.approved_cents || 0),
+    },
     transactions,
     gateway: {
       provider: "infinitepay",

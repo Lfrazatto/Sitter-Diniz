@@ -13,6 +13,8 @@ export async function onRequestGet({ request, env }) {
       SUM(CASE WHEN status = 'awaiting_payment' THEN 1 ELSE 0 END) AS pending_count,
       SUM(CASE WHEN status = 'confirmed' THEN 1 ELSE 0 END) AS confirmed_count,
       SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_count,
+      SUM(CASE WHEN payment_status = 'refund_pending' THEN 1 ELSE 0 END) AS refund_count,
+      SUM(CASE WHEN payment_status = 'refused' THEN 1 ELSE 0 END) AS failed_count,
       COUNT(DISTINCT phone) AS customer_count
       FROM bookings`).bind(today).first(),
     env.DB.prepare(`SELECT
@@ -35,6 +37,8 @@ export async function onRequestGet({ request, env }) {
       pending: Number(counts?.pending_count || 0),
       confirmed: Number(counts?.confirmed_count || 0),
       cancelled: Number(counts?.cancelled_count || 0),
+      refunds: Number(counts?.refund_count || 0),
+      failed: Number(counts?.failed_count || 0),
       customers: Number(counts?.customer_count || 0),
     },
     totals: {

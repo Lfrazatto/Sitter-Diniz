@@ -107,6 +107,96 @@ export async function isAdmin(request, env) {
   }
 }
 
+/* ------------------------------------------------------------------ *
+ * Segurança: limite de tentativas, IP do cliente e auditoria
+ * ------------------------------------------------------------------ */
+
+let securitySchemaReady = null;
+
+/** Tabela de rate limit e índices auxiliares, criados de forma idempotente. */
+export async function ensureSecuritySchema(env) {
+  if (!env?.DB) return false;
+  if (!securitySchemaReady) {
+    securitySchemaReady = (async () => {
+      await env.DB.prepare(
+        "CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, window_start INTEGER NOT NULL, blocked_until INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)",
+      ).run();
+      for (const statement of [
+        "CREATE INDEX IF NOT EXISTS idx_bookings_date_status ON bookings (appointment_date, status)",
+        "CREATE INDEX IF NOT EXISTS idx_bookings_created ON bookings (created_at)",
+        "CREATE INDEX IF NOT EXISTS idx_payment_transactions_booking ON payment_transactions (booking_code)",
+        "CREATE INDEX IF NOT EXISTS idx_notification_events_status ON notification_events (status, attempts)",
+      ]) {
+        try { await env.DB.prepare(statement).run(); } catch { /* índice já existe */ }
+      }
+      return true;
+    })().catch(() => {
+      securitySchemaReady = null;
+      return false;
+    });
+  }
+  return securitySchemaReady;
+}
+
+export function clientIp(request) {
+  const header = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "unknown";
+  return String(header).split(",")[0].trim().slice(0, 60) || "unknown";
+}
+
+/**
+ * Contador de tentativas por chave. O bloqueio cresce de forma progressiva
+ * (1 min, 2 min, 4 min... até 1 hora) para conter força bruta sem travar a dona.
+ */
+export async function rateLimit(env, key, { limit = 5, windowMs = 15 * 60000, blockMs = 60000 } = {}) {
+  if (!env?.DB) return { allowed: true, remaining: limit, retryAfter: 0 };
+  try {
+    await ensureSecuritySchema(env);
+    const nowMs = Date.now();
+    const row = await env.DB.prepare("SELECT count, window_start, blocked_until FROM rate_limits WHERE key = ?1").bind(key).first();
+    if (row && Number(row.blocked_until) > nowMs) {
+      return { allowed: false, remaining: 0, retryAfter: Math.ceil((Number(row.blocked_until) - nowMs) / 1000) };
+    }
+    let count = 1;
+    let windowStart = nowMs;
+    if (row && nowMs - Number(row.window_start) < windowMs) {
+      count = Number(row.count) + 1;
+      windowStart = Number(row.window_start);
+    }
+    let blockedUntil = 0;
+    if (count > limit) {
+      const wait = Math.min(blockMs * 2 ** Math.min(count - limit - 1, 6), 3600000);
+      blockedUntil = nowMs + wait;
+    }
+    await env.DB.prepare(
+      "INSERT INTO rate_limits (key, count, window_start, blocked_until, updated_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(key) DO UPDATE SET count = excluded.count, window_start = excluded.window_start, blocked_until = excluded.blocked_until, updated_at = excluded.updated_at",
+    )
+      .bind(key, count, windowStart, blockedUntil, new Date(nowMs).toISOString())
+      .run();
+    return { allowed: count <= limit, remaining: Math.max(0, limit - count), retryAfter: blockedUntil ? Math.ceil((blockedUntil - nowMs) / 1000) : 0 };
+  } catch {
+    return { allowed: true, remaining: limit, retryAfter: 0 };
+  }
+}
+
+export async function clearRateLimit(env, key) {
+  try { await env.DB.prepare("DELETE FROM rate_limits WHERE key = ?1").bind(key).run(); } catch { /* sem banco */ }
+}
+
+export async function auditLog(env, action, bookingCode = null) {
+  try {
+    await env.DB.prepare("INSERT INTO admin_audit (id, action, booking_code, created_at) VALUES (?1, ?2, ?3, ?4)")
+      .bind(crypto.randomUUID(), String(action).slice(0, 80), bookingCode ? String(bookingCode).slice(0, 40) : null, now())
+      .run();
+  } catch { /* auditoria nunca derruba a requisição */ }
+}
+
+/** Compara a senha em tempo constante, sem expor o tamanho real. */
+export async function passwordMatches(input, expected) {
+  if (!input || !expected) return false;
+  const [left, right] = await Promise.all([hmac(String(input), "diniz-login-compare"), hmac(String(expected), "diniz-login-compare")]);
+  return timingSafeEqual(left, right);
+}
+
 export function adminCookie(value, maxAge = 43200) {
   return `diniz_admin=${encodeURIComponent(value)}; Max-Age=${maxAge}; Path=/; HttpOnly; Secure; SameSite=Lax`;
 }
@@ -273,6 +363,30 @@ export function publicBooking(row) {
       complement: row.address_complement || "",
       reference: row.address_reference || "",
     } : null,
+  };
+}
+
+/** Versão pública sem endereço/telefone, usada quando o cliente prova a posse por código + WhatsApp. */
+export function publicBookingSummary(row) {
+  if (!row) return null;
+  const times = bookingTimes(row);
+  return {
+    code: row.code,
+    customerName: row.customer_name,
+    petName: row.pet_name,
+    petType: row.pet_type,
+    serviceLabel: row.service_label,
+    appointmentDate: row.appointment_date,
+    appointmentTime: times[0] || row.appointment_time,
+    appointmentTimes: times,
+    totalCents: row.total_cents,
+    paymentCents: row.payment_cents ?? row.total_cents,
+    status: row.status,
+    paymentStatus: row.payment_status,
+    createdAt: row.created_at,
+    paidAt: row.paid_at || null,
+    cancelledAt: row.cancelled_at,
+    address: null,
   };
 }
 

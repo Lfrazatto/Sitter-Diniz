@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.18.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Tipos (TypeScript)
+        run: pnpm exec tsc --noEmit
+      - name: Sintaxe das Pages Functions
+        run: for f in $(find functions -name "*.js"); do node --check "$f"; done
+      - name: Testes automatizados (sem cobranças reais)
+        run: node --test tests/*.test.mjs
+      - name: Build de produção
+        run: pnpm exec vite build
+      - name: Varredura de segredos no código
+        run: |
+          if grep -rInE "(sk_live_|sk_test_|inchk_[A-Za-z0-9]{20,}|re_[A-Za-z0-9]{20,}|ASAAS_API_KEY=[^$])" \
+            --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=.git .; then
+            echo "Possível segredo encontrado no código. Remova antes de publicar."
+            exit 1
+          fi
+          echo "Nenhum segredo aparente no código."

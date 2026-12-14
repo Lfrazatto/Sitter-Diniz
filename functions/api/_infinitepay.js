@@ -254,7 +254,17 @@ export async function checkPayment(env, { orderNsu, transactionNsu, slug }) {
   if (!orderNsu || !transactionNsu || !slug) return { success: false, paid: false, skipped: true };
   const body = { order_nsu: String(orderNsu), transaction_nsu: String(transactionNsu), slug: String(slug) };
   if (config.handle) body.handle = config.handle;
-  const data = await infinitepayRequest(env, "/payment_check", { method: "POST", body });
+  // Duas tentativas: instabilidade momentânea da InfinitePay não pode virar pagamento perdido.
+  let data;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      data = await infinitepayRequest(env, "/payment_check", { method: "POST", body });
+      break;
+    } catch (cause) {
+      if (attempt === 1) throw cause;
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+  }
   return {
     success: Boolean(data?.success),
     paid: Boolean(data?.paid),

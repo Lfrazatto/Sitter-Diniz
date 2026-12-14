@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Clock3, MessageCircle, ShieldCheck } from "lucide-react";
+import { useSeo } from "@/hooks/useSeo";
 
 type Booking = { code: string; petName: string; serviceLabel: string; appointmentDate: string; appointmentTimes?: string[]; appointmentTime: string; totalCents: number; status: string; paymentStatus: string };
 type Transaction = { id: string; status: string; method: string; amountCents: number; transactionNsu?: string | null; captureMethod?: string | null };
@@ -9,6 +10,7 @@ const formatDate = (value: string) => String(value || "").split("-").reverse().j
 const statusText = (status: string) => ({ pending: "Aguardando pagamento", approved: "Pagamento aprovado", refused: "Pagamento recusado", expired: "Pagamento expirado", cancelled: "Pagamento cancelado", refund_pending: "Reembolso solicitado", refunded: "Reembolso concluído", review: "Em análise" }[status] || status);
 
 export default function PaymentReturn() {
+  useSeo({ title: "Confirmando pagamento — Diniz Sitter", description: "Acompanhe a confirmação do pagamento da sua reserva na Diniz Sitter.", path: "/pagamento/retorno", noindex: true });
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const token = params.get("token") || (() => { try { return window.sessionStorage.getItem("diniz_checkout_token") || ""; } catch { return ""; } })();
   const order = params.get("order") || "";

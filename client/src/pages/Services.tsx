@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSeo } from "@/hooks/useSeo";
 import { ArrowLeft, CalendarDays, Footprints, Heart, House, PawPrint, Sparkles, Stethoscope, Utensils } from "lucide-react";
 
 const catalog = [
@@ -17,6 +18,7 @@ const money = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: 
 type Price = { id: string; priceCents: number; duration: number };
 
 export default function Services() {
+  useSeo({ title: "Serviços e preços — Diniz Sitter | Pet sitter em Osasco", description: "Visita domiciliar, pós-operatório, fluido terapia, banho, alimentação, higiene, passeios e cuidados especiais com preços transparentes em Osasco.", path: "/servicos" });
   const [prices, setPrices] = useState<Price[]>([]);
   useEffect(() => { fetch("/api/settings").then(response => response.ok ? response.json() : null).then(data => setPrices(data?.services || [])).catch(() => undefined); }, []);
   const servicePrice = (id: string) => prices.find(item => item.id === id);

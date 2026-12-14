@@ -1,6 +1,9 @@
 import {
   HOLD_MINUTES,
+  auditLog,
+  blocksSlot,
   bookingCode,
+  bookingTimes,
   busyTimesForDate,
   configuredServices,
   error,
@@ -9,8 +12,11 @@ import {
   normalizePhone,
   normalizeTimes,
   now,
+  clientIp,
   publicBooking,
+  publicBookingSummary,
   randomToken,
+  rateLimit,
   readJson,
   sha256Hex,
 } from "./_lib.js";
@@ -18,7 +24,6 @@ import { ensurePaymentSchema, infinitepayConfig } from "./_infinitepay.js";
 import { ensureEmailSchema, scheduleEmailEvent } from "./_email.js";
 import { requestRefund } from "./_refund.js";
 
-const VISIBLE_STATUSES = ["confirmed", "payment_review", "cancelled", "refund_pending"];
 
 export async function onRequestGet({ request, env }) {
   if (!env.DB) return error("A agenda ainda não está conectada ao banco.", 503);
@@ -30,16 +35,18 @@ export async function onRequestGet({ request, env }) {
 
   await expireStaleHolds(env);
 
+  // Disponibilidade pública: apenas horários ocupados, sem nenhum dado pessoal.
   if (!token && !code && date) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return error("Informe uma data válida.");
     const busy = await busyTimesForDate(env, date);
     return json({ bookedTimes: [...busy].sort() });
   }
 
+  // Token individual da reserva: o próprio cliente acompanha o pedido dele.
   if (token) {
     const row = await env.DB.prepare("SELECT * FROM bookings WHERE hold_token_hash = ?1 LIMIT 1").bind(await sha256Hex(token)).first();
     if (!row) return error("Não encontramos este pedido de reserva.", 404);
-    const confirmed = row.status === "confirmed" || row.status === "payment_review";
+    const confirmed = row.status === "confirmed" || row.status === "payment_review" || row.status === "cancelled";
     return json({
       status: row.status,
       paymentStatus: row.payment_status,
@@ -55,21 +62,20 @@ export async function onRequestGet({ request, env }) {
     });
   }
 
-  if (phone.length < 10) return error("Informe o WhatsApp usado no agendamento.");
-
-  if (!code) {
-    const result = await env.DB.prepare(
-      `SELECT * FROM bookings WHERE phone = ?1 AND status IN (${VISIBLE_STATUSES.map((_, index) => `?${index + 2}`).join(", ")}) ORDER BY appointment_date DESC, appointment_time DESC, created_at DESC LIMIT 100`,
-    )
-      .bind(phone, ...VISIBLE_STATUSES)
-      .all();
-    return json({ bookings: (result.results || []).map(publicBooking) });
-  }
+  // Código + WhatsApp: prova de posse sem expor a lista de reservas de outras pessoas.
+  const limited = await rateLimit(env, `lookup:${clientIp(request)}`, { limit: 10, windowMs: 10 * 60000, blockMs: 5 * 60000 });
+  if (!limited.allowed) return json({ error: "Muitas consultas em pouco tempo. Aguarde alguns minutos e tente de novo." }, 429, { "retry-after": String(limited.retryAfter) });
+  if (!code || phone.length < 10) return error("Informe o código da reserva e o WhatsApp usado no agendamento.");
 
   const row = await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 AND phone = ?2 LIMIT 1").bind(code, phone).first();
-  if (!row) return error("Não encontramos um agendamento com esses dados.", 404);
+  if (!row) {
+    await auditLog(env, "booking_lookup_failed", code);
+    return error("Não encontramos um agendamento com esses dados.", 404);
+  }
   if (row.status === "awaiting_payment") return error("Esta reserva ainda aguarda a confirmação do pagamento.", 409);
-  return json({ booking: publicBooking(row) });
+  await auditLog(env, "booking_lookup", code);
+  // Sem endereço e sem telefone na resposta: só o essencial para acompanhar/cancelar.
+  return json({ booking: publicBookingSummary(row) });
 }
 
 export async function onRequestPost({ request, env, ctx }) {
@@ -114,6 +120,13 @@ export async function onRequestPost({ request, env, ctx }) {
 
   const firstSlot = new Date(`${date}T${times[0]}:00-03:00`);
   if (Number.isNaN(firstSlot.getTime()) || firstSlot.getTime() < Date.now() - 5 * 60 * 1000) return error("Escolha uma data e horário futuros.");
+  if (firstSlot.getTime() > Date.now() + 120 * 86400000) return error("A agenda aceita reservas para até 120 dias à frente.");
+  const outsideHours = times.filter((time) => {
+    const [hours, minutes] = time.split(":").map(Number);
+    const minutesOfDay = hours * 60 + minutes;
+    return minutesOfDay < 7 * 60 || minutesOfDay > 21 * 60;
+  });
+  if (outsideHours.length) return error(`Atendemos entre 7h e 21h. Ajuste o horário ${outsideHours.join(", ")}.`);
 
   const perVisitCents = selected.reduce((sum, service) => sum + service.priceCents, 0);
   const totalCents = perVisitCents * times.length;
@@ -170,6 +183,19 @@ export async function onRequestPost({ request, env, ctx }) {
     )
     .run();
 
+  // Duas clientes podem tentar o mesmo horário ao mesmo tempo: quem chegou depois
+  // perde o horário e a pré-reserva é liberada, sem cobrar nada.
+  const rivals = await env.DB.prepare("SELECT code, appointment_times_json, status, payment_status, hold_expires_at, created_at FROM bookings WHERE appointment_date = ?1 AND code <> ?2").bind(date, code).all();
+  const at = Date.now();
+  const lost = (rivals.results || []).find((other) => {
+    const earlier = String(other.created_at) < createdAt || (String(other.created_at) === createdAt && String(other.code) < code);
+    return earlier && blocksSlot(other, at) && bookingTimes(other).some((time) => times.includes(time));
+  });
+  if (lost) {
+    await env.DB.prepare("UPDATE bookings SET status = 'expired', payment_status = 'cancelled', updated_at = ?1 WHERE code = ?2").bind(now(), code).run();
+    return json({ error: "Outra cliente confirmou este horário segundos antes. Escolha outro horário, por favor.", code: "slot_conflict", conflicts: times }, 409);
+  }
+
   await scheduleEmailEvent(ctx, env, code, "new_booking");
   await scheduleEmailEvent(ctx, env, code, "payment_pending");
 
@@ -194,24 +220,35 @@ export async function onRequestPost({ request, env, ctx }) {
 export async function onRequestPatch({ request, env, ctx }) {
   if (!env.DB) return error("A agenda ainda não está conectada ao banco.", 503);
   const body = await readJson(request);
+  const token = String(body?.token || "").trim();
   const code = String(body?.code || "").trim().toUpperCase();
   const phone = normalizePhone(body?.phone);
-  if (!code || phone.length < 10) return error("Informe o código e o WhatsApp do agendamento.");
-  const row = await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 AND phone = ?2 LIMIT 1").bind(code, phone).first();
+
+  let row = null;
+  if (token) {
+    row = await env.DB.prepare("SELECT * FROM bookings WHERE hold_token_hash = ?1 LIMIT 1").bind(await sha256Hex(token)).first();
+  } else {
+    const limited = await rateLimit(env, `cancel:${clientIp(request)}`, { limit: 10, windowMs: 10 * 60000, blockMs: 5 * 60000 });
+    if (!limited.allowed) return json({ error: "Muitas tentativas em pouco tempo. Aguarde alguns minutos." }, 429, { "retry-after": String(limited.retryAfter) });
+    if (!code || phone.length < 10) return error("Informe o código da reserva e o WhatsApp usado no agendamento.");
+    row = await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 AND phone = ?2 LIMIT 1").bind(code, phone).first();
+  }
   if (!row) return error("Não encontramos um agendamento com esses dados.", 404);
   if (row.status === "cancelled") return json({ booking: publicBooking(row), message: "Esse agendamento já está cancelado." });
   if (row.status === "awaiting_payment") return error("Esta reserva ainda não foi confirmada porque o pagamento não foi aprovado.", 409);
+  if (row.status === "expired") return error("Este pedido expirou. Faça um novo agendamento.", 409);
 
   // Cancelamento de reserva paga: o horário é liberado e o reembolso entra na fila
   // manual da InfinitePay (a API não estorna; o valor é devolvido pelo App/Conta Web).
-  const refund = await requestRefund(env, ctx, code, "Cancelamento solicitado pelo cliente", "customer");
+  const refund = await requestRefund(env, ctx, row.code, "Cancelamento solicitado pelo cliente", "customer");
   const updatedAt = now();
   await env.DB.prepare(
     "UPDATE bookings SET status = 'cancelled', cancellation_reason = 'cancelled_by_customer', cancelled_at = ?1, updated_at = ?1, payment_status = CASE WHEN payment_status = 'paid' THEN 'refund_pending' ELSE payment_status END WHERE code = ?2",
   )
-    .bind(updatedAt, code)
+    .bind(updatedAt, row.code)
     .run();
-  await scheduleEmailEvent(ctx, env, code, "booking_cancelled");
+  await auditLog(env, "booking_cancelled_customer", row.code);
+  await scheduleEmailEvent(ctx, env, row.code, "booking_cancelled");
   const message = refund.status === "manual_required"
     ? "Agendamento cancelado. O reembolso foi registrado e será devolvido pela Mariana em até 5 dias úteis."
     : refund.message || "Agendamento cancelado.";
