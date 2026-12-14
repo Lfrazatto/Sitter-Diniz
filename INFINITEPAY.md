@@ -45,3 +45,10 @@
 - `client/src/pages/Services.tsx`, `client/src/App.tsx`.
 - `db/schema.sql`, `db/migrations/0005_infinitepay.sql`, `CLOUDFLARE.md`, `TODO.md`, `package.json`.
 - `tests/infinitepay.test.mjs` (novo): 10 testes com `fetch` e D1 simulados.
+- `tests/flow.test.mjs` (novo): 5 testes de fluxo ponta a ponta com D1 real em memória (`node:sqlite`).
+- `tests/legacy.test.mjs` (novo): garante que a reserva funciona em um banco criado antes das migrações 0003/0004/0005.
+- `docs/INFINITEPAY-API.md` (novo): resumo da API oficial consultada.
+
+## Banco de dados em produção
+
+O D1 de produção foi criado antes das migrações 0003 (notificações), 0004 (reembolso) e 0005 (InfinitePay). Por isso `ensureEmailSchema()` e `ensurePaymentSchema()` criam tabelas e colunas ausentes de forma idempotente: `POST /api/bookings` chama as duas antes do primeiro `INSERT`, e qualquer falha ao agendar e-mail é registrada no log sem derrubar a reserva. Não é necessário rodar SQL manualmente.
