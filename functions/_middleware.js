@@ -2,6 +2,11 @@
  * Cabeçalhos de segurança aplicados a todas as respostas (páginas e APIs).
  * CSP restrita: só o próprio site executa scripts, fontes do Google, CEP via ViaCEP
  * e navegação para o checkout da InfinitePay/WhatsApp.
+ *
+ * As rotas do SPA são servidas aqui diretamente. O rewrite do _redirects para
+ * /index.html não funciona quando um Function atende a rota: o Pages responde
+ * 308 para "/" e perde o caminho pedido. Servindo o arquivo com status 200,
+ * a URL é preservada e o wouter renderiza a página correta.
  */
 const CSP = [
   "default-src 'self'",
@@ -29,12 +34,57 @@ const SECURITY_HEADERS = {
   "x-xss-protection": "0",
 };
 
+/** Rotas atendidas pela aplicação React (todas as URLs ficam preservadas). */
+const SPA_ROUTES = new Set([
+  "/agendar",
+  "/servicos",
+  "/meus-agendamentos",
+  "/pagamento/retorno",
+  "/politica-de-privacidade",
+  "/termos-de-uso",
+  "/admin",
+]);
+
+function normalize(pathname) {
+  return pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+}
+
+function isSpaRoute(pathname) {
+  const path = normalize(pathname);
+  return SPA_ROUTES.has(path) || path.startsWith("/admin/");
+}
+
+async function serveAsset(context, path, contentType, status = 200) {
+  const url = new URL(context.request.url);
+  const asset = await context.env.ASSETS.fetch(new URL(path, url));
+  const headers = new Headers(asset.headers);
+  headers.set("content-type", contentType);
+  headers.delete("cache-control");
+  headers.set("cache-control", "public, max-age=0, must-revalidate");
+  return { asset, headers };
+}
+
 export async function onRequest(context) {
+  const url = new URL(context.request.url);
+  const method = context.request.method;
+
+  if ((method === "GET" || method === "HEAD") && isSpaRoute(url.pathname)) {
+    const { asset, headers } = await serveAsset(context, "/index.html", "text/html; charset=utf-8");
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
+    return new Response(method === "HEAD" ? null : asset.body, { status: 200, headers });
+  }
+
+  // O arquivo de configuração da plataforma é estático: não deve cair no 404 de /api.
+  if (method === "GET" && url.pathname === "/api/platform/config.js") {
+    const { asset, headers } = await serveAsset(context, "/api/platform/config.js", "application/javascript; charset=utf-8");
+    headers.set("cache-control", "no-cache");
+    return new Response(asset.body, { status: 200, headers });
+  }
+
   const response = await context.next();
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
-  const url = new URL(context.request.url);
-  if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/api/platform/")) {
+  if (url.pathname.startsWith("/assets/")) {
     // Arquivos com hash no nome podem ficar em cache longo; o HTML continua sem cache.
     headers.set("cache-control", "public, max-age=31536000, immutable");
   }
