@@ -54,7 +54,7 @@ O login do painel compara a senha em tempo constante e bloqueia 5 tentativas por
 
 ### Backup do D1
 
-`pnpm db:backup` exporta as tabelas para `backups/d1-AAAA-MM-DD.json`. O comando usa o wrangler autenticado (`wrangler d1 export`) e não altera dados.
+`pnpm db:backup` exporta o banco para `backups/diniz-sitter-AAAA-MM-DD.sql` com `wrangler d1 export`. Requer `CLOUDFLARE_API_TOKEN` com D1 Read/Edit e o ID do banco em `D1_DATABASE_ID`; não altera dados. O guia completo de banco, restauração e Time Travel está em `docs/GUIA-BANCO-D1.md`.
 
 ### CI
 
