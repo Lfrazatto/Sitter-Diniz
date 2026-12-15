@@ -19,6 +19,7 @@ export default function Services() {
     path: "/servicos",
   });
   const [prices, setPrices] = useState<ServicePrice[]>([]);
+  const [region, setRegion] = useState({ cep: "", neighborhood: "" });
 
   useEffect(() => {
     fetch("/api/settings")
@@ -79,6 +80,35 @@ export default function Services() {
         </div>
       </section>
 
+
+      <section className="ds-section" id="regioes" aria-labelledby="titulo-regioes">
+        <div className="ds-wrap ds-region">
+          <Reveal>
+            <div>
+              <p className="ds-eyebrow"><span /> Onde atendemos</p>
+              <h2 id="titulo-regioes">Osasco e região, <em>com deslocamento combinado.</em></h2>
+              <p>O atendimento domiciliar é feito em Osasco e em cidades vizinhas. Cada bairro e endereço é confirmado antes da reserva, considerando distância, tempo de deslocamento e a agenda do dia — assim ninguém é surpreendido com taxa ou horário inviável.</p>
+              <ul className="ds-facts">
+                <li><MapPin size={16} aria-hidden="true" /> Osasco: atendimento confirmado, com bairros e deslocamento combinados no agendamento</li>
+                <li><MapPin size={16} aria-hidden="true" /> Outras cidades da região: consulte a disponibilidade antes de reservar</li>
+              </ul>
+            </div>
+          </Reveal>
+          <Reveal delay={80}>
+            <form className="ds-region-form" onSubmit={(event) => {
+              event.preventDefault();
+              const message = `Oi, Mariana! Vi o site do Diniz Sitter e gostaria de saber se você atende meu endereço. Meu CEP é ${region.cep || "não informado"} e o bairro é ${region.neighborhood || "não informado"}.`;
+              window.open(`https://wa.me/5511933753207?text=${encodeURIComponent(message)}`, "_blank", "noopener");
+            }}>
+              <h3>Consulte seu bairro</h3>
+              <label>CEP<input inputMode="numeric" value={region.cep} onChange={(event) => setRegion({ ...region, cep: event.target.value.replace(/\D/g, "").slice(0, 8).replace(/(\d{5})(\d)/, "$1-$2") })} placeholder="06000-000" maxLength={9} /></label>
+              <label>Bairro e cidade<input value={region.neighborhood} onChange={(event) => setRegion({ ...region, neighborhood: event.target.value.slice(0, 80) })} placeholder="Ex.: Centro, Osasco" /></label>
+              <button type="submit" className="ds-btn">Consultar pelo WhatsApp <ArrowUpRight size={16} aria-hidden="true" /></button>
+              <p>A consulta abre uma conversa com o CEP e o bairro preenchidos. Nenhum bairro é prometido sem confirmação da Mariana.</p>
+            </form>
+          </Reveal>
+        </div>
+      </section>
       <section className="ds-section ds-contact">
         <div className="ds-wrap">
           <Reveal>

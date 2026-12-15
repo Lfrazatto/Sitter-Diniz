@@ -50,8 +50,10 @@ export function Privacy() {
     sections={[
       { title: "Quem é a controladora", body: ["A controladora dos dados é Mariana Diniz, responsável pela Diniz Sitter, com atendimento em Osasco e região (SP). O contato para assuntos de privacidade é o WhatsApp (11) 93375-3207."] },
       { title: "Quais dados são coletados", body: [
-        "Dados de identificação e contato: nome do tutor e número de WhatsApp.",
-        "Dados do pet: nome, espécie e o serviço contratado.",
+        "Dados de identificação e contato: nome do tutor, número de WhatsApp e e-mail (usado para enviar confirmação, lembretes e convite de avaliação).",
+        "Dados do pet: nome, espécie, raça, idade, peso, condições de saúde, medicamentos, alergias, rotina, contatos de emergência e orientações de acesso à casa — todos opcionais na ficha do pet.",
+        "Depoimentos e fotos enviados voluntariamente na página de avaliações, com registro do consentimento para publicação.",
+        "Dados do serviço contratado: serviços escolhidos, valores e horários.",
         "Endereço do atendimento: CEP, estado, cidade, bairro, rua, número, complemento e ponto de referência.",
         "Dados do agendamento: datas, horários, valores, código da reserva e histórico de atendimentos.",
         "Dados de pagamento: forma escolhida, valor, parcelas, situação e identificadores da transação (NSU/slug). O site nunca recebe nem armazena número de cartão, código de segurança ou senha bancária.",
@@ -138,6 +140,21 @@ export function Terms() {
         "Enviar atualizações e fotos durante o atendimento.",
         "Comunicar imediatamente qualquer alteração de saúde ou comportamento do pet.",
         "Manter sigilo sobre os dados pessoais do tutor, conforme a Política de Privacidade.",
+      ] },
+      { title: "Chaves e acesso à residência", body: [
+        "O tutor combinou com a Mariana como o acesso será feito: presença no imóvel, chave entregue pessoalmente, cofre/portaria ou senha temporária. A forma combinada é registrada na ficha do pet.",
+        "Chaves entregues ficam sob responsabilidade da Diniz Sitter apenas durante o período combinado e são devolvidas pessoalmente ao tutor ao final do contrato. Não são feitas cópias sem autorização escrita.",
+        "Se o acesso falhar por informação incorreta ou ausência de autorização da portaria, a visita pode não ser realizada e o valor da visita é mantido, pois o horário ficou reservado.",
+      ] },
+      { title: "Emergências e saúde do pet", body: [
+        "Em caso de acidente, mal-estar ou risco à saúde, a Mariana tenta contato imediato com o tutor e com o contato de emergência informado na ficha do pet.",
+        "Quando o tutor não puder ser localizado e houver risco iminente, a Mariana pode encaminhar o pet ao atendimento veterinário indicado pelo tutor, acompanhando o caso e informando a família assim que possível.",
+        "Custos veterinários de emergência são responsabilidade do tutor. A autorização para atendimento e o limite de gastos devem ser informados previamente.",
+        "A fluido terapia e a administração de medicamentos só são realizadas com prescrição e orientação do médico-veterinário do pet.",
+      ] },
+      { title: "Fotos, atualizações e depoimentos", body: [
+        "Durante o atendimento são enviadas fotos e mensagens ao tutor para acompanhamento. Essas imagens não são publicadas sem autorização.",
+        "Depoimentos e fotos enviados na página de avaliações só são publicados após aprovação da Mariana e ficam vinculados ao consentimento registrado no momento do envio. O tutor pode pedir a remoção a qualquer momento.",
       ] },
       { title: "Limitações", body: [
         "A Diniz Sitter não se responsabiliza por danos decorrentes de informações incorretas fornecidas pelo tutor, de condições preexistentes de saúde não informadas ou de força maior.",

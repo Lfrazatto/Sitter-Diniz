@@ -523,3 +523,17 @@ main [id], section[id] { scroll-margin-top: 92px; }
   .rv-lightbox img { max-height: 70vh; }
   .rv-gallery { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 }
+
+/* ---------- Regiões atendidas ---------- */
+.ds-region { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: clamp(24px, 4vw, 48px); align-items: start; }
+.ds-region h2 { font-family: Fraunces, serif; font-weight: 500; font-size: clamp(30px, 3.4vw, 42px); line-height: 1.06; margin: 0 0 12px; color: var(--ink); }
+.ds-region h2 em { color: var(--wine); font-style: italic; }
+.ds-region p { font-size: 14px; line-height: 1.75; color: var(--muted); }
+.ds-region-form { display: grid; gap: 12px; background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: clamp(18px, 2.4vw, 26px); box-shadow: 0 16px 36px rgba(123, 51, 75, .06); }
+.ds-region-form h3 { font-family: Fraunces, serif; font-weight: 500; font-size: 21px; color: var(--wine); margin: 0; }
+.ds-region-form label { display: grid; gap: 6px; font-size: 12.5px; color: var(--ink); }
+.ds-region-form input { min-height: 46px; padding: 10px 12px; border: 1px solid #e6d3ce; border-radius: 10px; font-size: 14px; background: #fffdfc; }
+.ds-region-form input:focus-visible { outline: 2px solid var(--wine); outline-offset: 1px; }
+.ds-region-form .ds-btn { min-height: 48px; justify-content: center; }
+.ds-region-form p { font-size: 11.5px; color: var(--muted); margin: 0; line-height: 1.6; }
+@media (max-width: 860px) { .ds-region { grid-template-columns: 1fr; } }
