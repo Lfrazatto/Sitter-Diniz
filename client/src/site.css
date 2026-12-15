@@ -41,8 +41,8 @@ body { background: var(--cream); color: var(--ink); }
 .ds-btn:focus-visible, .ds-menu-toggle:focus-visible, .ds-nav a:focus-visible, .ds-footer a:focus-visible { outline: 2px solid var(--wine); outline-offset: 3px; border-radius: 6px; }
 
 /* ===== Cabeçalho ===== */
-.ds-header { position: sticky; top: 0; z-index: 60; background: rgba(248, 244, 239, .86); backdrop-filter: saturate(140%) blur(14px); -webkit-backdrop-filter: saturate(140%) blur(14px); border-bottom: 1px solid transparent; transition: background .3s ease, border-color .3s ease, box-shadow .3s ease; }
-.ds-header.is-scrolled { background: rgba(255, 253, 251, .94); border-bottom-color: rgba(123, 51, 75, .09); box-shadow: 0 8px 30px rgba(51, 39, 43, .07); }
+.ds-header { position: sticky; top: 0; z-index: 60; background: var(--cream); border-bottom: 1px solid transparent; transition: background .3s ease, border-color .3s ease, box-shadow .3s ease; }
+.ds-header.is-scrolled { background: rgba(255, 253, 251, .97); backdrop-filter: saturate(140%) blur(10px); -webkit-backdrop-filter: saturate(140%) blur(10px); border-bottom-color: rgba(123, 51, 75, .09); box-shadow: 0 8px 30px rgba(51, 39, 43, .07); }
 .ds-header-inner { display: flex; align-items: center; gap: 24px; height: 80px; transition: height .3s ease; }
 .ds-header.is-scrolled .ds-header-inner { height: 64px; }
 .ds-brand { display: flex; align-items: center; flex-shrink: 0; }
