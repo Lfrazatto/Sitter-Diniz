@@ -8,6 +8,7 @@ import Reveal from "@/components/site/Reveal";
 import { catalog, money } from "@/lib/catalog";
 import { useServicePrices } from "@/lib/prices";
 import { servicesContent } from "@/lib/servicesContent";
+import { track } from "@/lib/analytics";
 
 const facts = [
   { icon: ShieldCheck, text: "Formação em Auxiliar Veterinária" },
@@ -98,6 +99,7 @@ export default function Services() {
           <Reveal delay={80}>
             <form className="ds-region-form" onSubmit={(event) => {
               event.preventDefault();
+              track("region_lookup", { has_cep: Boolean(region.cep), has_neighborhood: Boolean(region.neighborhood) });
               const message = `Oi, Mariana! Vi o site do Diniz Sitter e gostaria de saber se você atende meu endereço. Meu CEP é ${region.cep || "não informado"} e o bairro é ${region.neighborhood || "não informado"}.`;
               window.open(`https://wa.me/5511933753207?text=${encodeURIComponent(message)}`, "_blank", "noopener");
             }}>

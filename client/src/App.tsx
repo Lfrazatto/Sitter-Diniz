@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Route, Switch } from "wouter";
@@ -6,6 +6,8 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import MobileCta from "./components/site/MobileCta";
+import ConsentBanner from "./components/site/ConsentBanner";
+import { track } from "./lib/analytics";
 
 // Rotas secundárias carregam sob demanda para manter a página inicial leve.
 const Admin = lazy(() => import("./pages/Admin"));
@@ -40,6 +42,15 @@ function Router() {
 }
 
 export default function App() {
+  useEffect(() => {
+    // Todo link para o WhatsApp conta como contato, sem identificar a pessoa.
+    const onClick = (event: MouseEvent) => {
+      const link = (event.target as HTMLElement | null)?.closest?.('a[href*="wa.me"]') as HTMLAnchorElement | null;
+      if (link) track("whatsapp_click", { source: link.dataset.track || link.closest("section")?.id || "link" });
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, []);
   return (
     <ErrorBoundary>
       <ThemeProvider defaultTheme="light">
@@ -47,6 +58,7 @@ export default function App() {
           <Toaster />
           <Router />
           <MobileCta />
+          <ConsentBanner />
         </TooltipProvider>
       </ThemeProvider>
     </ErrorBoundary>

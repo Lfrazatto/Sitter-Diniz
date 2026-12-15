@@ -12,6 +12,7 @@ import {
   emptyPetProfile, loadPetProfile, readApiResponse, rememberSavedBooking, savePetProfile, slotsForDate, tomorrow,
   type Address, type Booking, type Diagnosis, type Hold, type PaymentTransaction, type PetProfile, type Service,
 } from "@/lib/booking";
+import { track } from "@/lib/analytics";
 
 const stepTitles = ["Escolha seus serviços", "Escolha a data e os horários", "Seus dados", "Pagamento seguro"];
 const stepShort = ["Serviços", "Data e horários", "Seus dados", "Pagamento"];
@@ -198,6 +199,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
     setBooking(confirmed);
     setPaid(true);
     setStep(5);
+    track("purchase", { value: Number(confirmed.totalCents || 0) / 100, currency: "BRL", services: selected.length });
     rememberSavedBooking(hold?.token, confirmed.code, form.petName || confirmed.petName);
     onSaved?.();
   }
@@ -286,6 +288,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
       savePetProfile(petProfile);
       setHold(data.hold);
       setStep(4);
+      track("begin_checkout", { services: selected.length, slots: times.length });
       setPaymentNotice("Escolha Pix ou cartão. Você será levado ao checkout seguro da InfinitePay e o horário fica segurado por 30 minutos.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Não foi possível iniciar o agendamento.");
@@ -298,6 +301,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
     const activeToken = hold?.token;
     if (!activeToken || paymentLoading) return;
     setPaymentLoading(method);
+    track("add_payment_info", { payment_type: method === "PIX" ? "pix" : "credit_card" });
     setPaymentNotice("");
     setPaymentDiagnosis(null);
     try {

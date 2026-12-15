@@ -599,3 +599,25 @@ main [id], section[id] { scroll-margin-top: 92px; }
   .ds-service-hero .ds-hero-actions .ds-btn { flex: 1 1 100%; }
   .ds-service-cta-actions .ds-btn { width: 100%; justify-content: center; }
 }
+
+/* ---------- Consentimento de cookies ---------- */
+.ds-consent { position: fixed; left: 0; right: 0; bottom: 0; z-index: 80; padding: 12px; pointer-events: none; }
+.ds-consent-inner { pointer-events: auto; position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; width: min(100%, 1080px); margin: 0 auto; padding: 16px 18px; border-radius: 18px; background: rgba(255, 253, 251, .98); border: 1px solid var(--line); box-shadow: 0 18px 44px rgba(51, 39, 43, .18); }
+.ds-consent-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: var(--blush); color: var(--wine); flex: none; }
+.ds-consent-copy { flex: 1 1 320px; min-width: 0; }
+.ds-consent-copy h2 { font-family: Fraunces, serif; font-weight: 500; font-size: 17px; margin: 0 0 4px; color: var(--ink); }
+.ds-consent-copy p { margin: 0; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.ds-consent-copy a { color: var(--wine); text-decoration: underline; text-underline-offset: 3px; }
+.ds-consent-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ds-consent-actions .ds-btn { min-height: 44px; }
+.ds-consent-close { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+.ds-consent-close:hover { background: var(--cream); color: var(--wine); }
+.ds-footer-consent { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ds-footer-consent:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 760px) {
+  .ds-consent { bottom: calc(78px + env(safe-area-inset-bottom, 0px)); padding: 8px; }
+  .ds-consent-inner { gap: 10px; padding: 14px; }
+  .ds-consent-copy { flex: 1 1 100%; padding-right: 26px; }
+  .ds-consent-actions { width: 100%; }
+  .ds-consent-actions .ds-btn { flex: 1 1 auto; justify-content: center; font-size: 12px; padding: 10px 12px; }
+}

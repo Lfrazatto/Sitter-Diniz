@@ -9,6 +9,7 @@ import NotFound from "@/pages/NotFound";
 import { catalog, money } from "@/lib/catalog";
 import { useServicePrices } from "@/lib/prices";
 import { servicesContent, serviceBySlug } from "@/lib/servicesContent";
+import { track } from "@/lib/analytics";
 
 const WHATSAPP = "https://wa.me/5511933753207";
 
@@ -28,6 +29,7 @@ export default function ServiceDetail() {
 
   useEffect(() => {
     if (!service) return;
+    track("view_item", { item_id: service.id, item_name: catalog.find((entry) => entry.id === service.id)?.title || service.id });
     const id = "service-jsonld";
     document.getElementById(id)?.remove();
     const script = document.createElement("script");

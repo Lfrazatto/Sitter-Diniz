@@ -1,4 +1,6 @@
 import { Instagram, MessageCircle, PawPrint } from "lucide-react";
+import { resetConsent } from "@/lib/analytics";
+import { servicesContent } from "@/lib/servicesContent";
 
 export default function SiteFooter() {
   return <footer className="ds-footer">
@@ -24,11 +26,12 @@ export default function SiteFooter() {
         <div>
           <h3>Serviços</h3>
           <ul>
-            <li><a href="/servicos">Visita domiciliar</a></li>
-            <li><a href="/servicos">Alimentação e hidratação</a></li>
-            <li><a href="/servicos">Higiene e limpeza</a></li>
-            <li><a href="/servicos">Passeios e atividades</a></li>
-            <li><a href="/servicos">Cuidados especiais</a></li>
+            {["viagem", "alimentacao", "higiene", "passeios", "especiais"].map((id) => {
+              const service = servicesContent.find((entry) => entry.id === id);
+              if (!service) return null;
+              const title = { viagem: "Visita domiciliar", alimentacao: "Alimentação e hidratação", higiene: "Higiene e limpeza", passeios: "Passeios e atividades", especiais: "Cuidados especiais" }[id];
+              return <li key={id}><a href={`/servicos/${service.slug}`}>{title}</a></li>;
+            })}
             <li><a href="/servicos">Ver todos os serviços</a></li>
           </ul>
         </div>
@@ -42,6 +45,7 @@ export default function SiteFooter() {
           <ul style={{ marginTop: 16 }}>
             <li><a href="/politica-de-privacidade">Política de Privacidade</a></li>
             <li><a href="/termos-de-uso">Termos de Uso</a></li>
+            <li><button type="button" className="ds-footer-consent" onClick={resetConsent}>Preferências de cookies</button></li>
           </ul>
         </div>
       </div>

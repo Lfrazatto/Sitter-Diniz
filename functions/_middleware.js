@@ -12,11 +12,11 @@ import { SERVICE_SEO, applyServiceHead } from "./api/_serviceSeo.js";
 
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'sha256-2SdXruISJpIfwDKUy3gkGjpp05R4iwYxCnEicYzHhDY='",
+  "script-src 'self' https://www.googletagmanager.com 'sha256-2SdXruISpIfwDKUy3gkGjpp05R4iwYxCnEicYzHhDY='",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
-  "img-src 'self' data: blob:",
-  "connect-src 'self' https://viacep.com.br",
+  "img-src 'self' data: blob: https://www.google-analytics.com",
+  "connect-src 'self' https://viacep.com.br https://www.google-analytics.com https://region1.google-analytics.com",
   "frame-src 'none'",
   "frame-ancestors 'none'",
   "form-action 'self'",
