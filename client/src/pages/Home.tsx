@@ -11,7 +11,7 @@ import Reveal from "@/components/site/Reveal";
 import CountUp from "@/components/site/CountUp";
 import { catalog, money } from "@/lib/catalog";
 import { useServicePrices } from "@/lib/prices";
-import { servicesContent } from "@/lib/servicesContent";
+import { serviceSlug } from "@/lib/serviceSlugs";
 
 // O wizard é o maior componente da home: só baixa quando a pessoa chega perto dele.
 const BookingWizard = lazy(() => import("@/components/booking/BookingWizard"));
@@ -161,7 +161,7 @@ export default function Home() {
                     <span className="ds-service-icon"><Icon size={21} aria-hidden="true" /></span>
                     <span className="ds-service-tag">{service.category}</span>
                   </div>
-                  <h3><Link href={`/servicos/${servicesContent.find(entry => entry.id === service.id)?.slug || ""}`}>{service.title}</Link></h3>
+                  <h3><Link href={`/servicos/${serviceSlug(service.id)}`}>{service.title}</Link></h3>
                   <p>{service.text}</p>
                   <div className="ds-service-meta">
                     <b>{current ? money(current.priceCents) : "Consulte"}</b>

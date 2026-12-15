@@ -1,7 +1,14 @@
 import { Instagram, MessageCircle, PawPrint } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { isConsentPanelOpen, resetConsent, subscribeConsentPanel } from "@/lib/analytics";
-import { servicesContent } from "@/lib/servicesContent";
+import { serviceSlug } from "@/lib/serviceSlugs";
+
+const footerServices: Array<[string, string]> = [
+  ["viagem", "Visita domiciliar"],
+  ["higiene", "Higiene e limpeza"],
+  ["passeios", "Passeios e atividades"],
+  ["especiais", "Cuidados especiais"],
+];
 
 export default function SiteFooter() {
   const consentOpen = useSyncExternalStore(subscribeConsentPanel, isConsentPanelOpen, () => false);
@@ -29,12 +36,7 @@ export default function SiteFooter() {
         <div>
           <h3>Serviços</h3>
           <ul>
-            {["viagem", "higiene", "passeios", "especiais"].map((id) => {
-              const service = servicesContent.find((entry) => entry.id === id);
-              if (!service) return null;
-              const title = { viagem: "Visita domiciliar", higiene: "Higiene e limpeza", passeios: "Passeios e atividades", especiais: "Cuidados especiais" }[id];
-              return <li key={id}><a href={`/servicos/${service.slug}`}>{title}</a></li>;
-            })}
+            {footerServices.map(([id, title]) => <li key={id}><a href={`/servicos/${serviceSlug(id)}`}>{title}</a></li>)}
             <li><a href="/servicos">Ver todos os serviços</a></li>
           </ul>
         </div>
