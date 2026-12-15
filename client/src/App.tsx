@@ -1,14 +1,14 @@
 import { lazy, Suspense, useEffect } from "react";
-import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import MobileCta from "./components/site/MobileCta";
-import ConsentBanner from "./components/site/ConsentBanner";
 import { track, trackPageView } from "./lib/analytics";
 import { useLocation } from "wouter";
+
+// O aviso de cookies entra depois da primeira pintura, sem pesar no carregamento.
+const ConsentBanner = lazy(() => import("./components/site/ConsentBanner"));
 
 // Rotas secundárias carregam sob demanda para manter a página inicial leve.
 const Admin = lazy(() => import("./pages/Admin"));
@@ -63,12 +63,11 @@ export default function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider defaultTheme="light">
-        <TooltipProvider>
-          <Toaster />
-          <Router />
-          <MobileCta />
+        <Router />
+        <MobileCta />
+        <Suspense fallback={null}>
           <ConsentBanner />
-        </TooltipProvider>
+        </Suspense>
       </ThemeProvider>
     </ErrorBoundary>
   );

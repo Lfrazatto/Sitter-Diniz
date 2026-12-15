@@ -1,11 +1,10 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   ArrowRight, ArrowUpRight, CalendarDays, Camera, ChevronDown, ClipboardCheck,
   Clock3, Heart, Instagram, MapPin, MessageCircle, PawPrint, ShieldCheck, Stethoscope,
 } from "lucide-react";
 import { useSeo } from "@/hooks/useSeo";
-import BookingWizard from "@/components/booking/BookingWizard";
 import SiteHeader from "@/components/site/SiteHeader";
 import SiteFooter from "@/components/site/SiteFooter";
 import Reveal from "@/components/site/Reveal";
@@ -13,6 +12,35 @@ import CountUp from "@/components/site/CountUp";
 import { catalog, money } from "@/lib/catalog";
 import { useServicePrices } from "@/lib/prices";
 import { servicesContent } from "@/lib/servicesContent";
+
+// O wizard é o maior componente da home: só baixa quando a pessoa chega perto dele.
+const BookingWizard = lazy(() => import("@/components/booking/BookingWizard"));
+
+function DeferredBooking() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || typeof IntersectionObserver === "undefined") { setReady(true); return; }
+    // Âncoras (#agendamento) e links com ?service= pedem o wizard na hora.
+    if (window.location.hash === "#agendamento" || window.location.search.includes("service=")) { setReady(true); return; }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some(entry => entry.isIntersecting)) { setReady(true); observer.disconnect(); }
+    }, { rootMargin: "900px 0px" });
+    observer.observe(node);
+    const onSelect = () => {
+      setReady(true);
+      window.setTimeout(() => document.getElementById("agendamento")?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+    };
+    window.addEventListener("ds:select-service", onSelect);
+    return () => { observer.disconnect(); window.removeEventListener("ds:select-service", onSelect); };
+  }, []);
+  return <div ref={ref} className="ds-booking-slot">
+    {ready
+      ? <Suspense fallback={<p className="ds-booking-loading" role="status">Carregando agenda…</p>}><BookingWizard /></Suspense>
+      : <><span id="agendamento" aria-hidden="true" /><p className="ds-booking-loading">A agenda aparece assim que você chega aqui.</p></>}
+  </div>;
+}
 
 
 
@@ -88,7 +116,10 @@ export default function Home() {
           </div>
           <div className="ds-hero-visual">
             <div className="ds-hero-frame">
-              <img src="/assets/pets-home.webp" alt="Cão e gato descansando em casa" width={612} height={408} fetchPriority="high" decoding="async" />
+              <picture>
+                <source type="image/avif" srcSet="/assets/pets-home-408.avif 408w, /assets/pets-home.avif 612w" sizes="(min-width: 1024px) 560px, 92vw" />
+                <img src="/assets/pets-home.webp" srcSet="/assets/pets-home-408.webp 408w, /assets/pets-home.webp 612w" sizes="(min-width: 1024px) 560px, 92vw" alt="Cão e gato descansando em casa" width={612} height={408} fetchPriority="high" decoding="async" />
+              </picture>
             </div>
             <div className="ds-hero-tag"><MapPin size={14} aria-hidden="true" /> Osasco · SP</div>
             <div className="ds-float-card">
@@ -178,7 +209,7 @@ export default function Home() {
         </div>
       </section>
 
-      <BookingWizard />
+      <DeferredBooking />
 
       <section className="ds-section ds-about ds-about-teaser" id="sobre">
         <div className="ds-wrap ds-about-teaser-grid">

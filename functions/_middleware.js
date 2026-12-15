@@ -9,6 +9,7 @@
  * a URL é preservada e o wouter renderiza a página correta.
  */
 import { SERVICE_SEO, applyServiceHead } from "./api/_serviceSeo.js";
+import { applyRouteHead } from "./api/_routeSeo.js";
 
 const CSP = [
   "default-src 'self'",
@@ -85,10 +86,16 @@ export async function onRequest(context) {
   if ((method === "GET" || method === "HEAD") && isSpaRoute(url.pathname)) {
     const { asset, headers } = await serveAsset(context, "/index.html", "text/html; charset=utf-8");
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
-    const slug = normalize(url.pathname).replace(/^\/servicos\//, "");
-    if (url.pathname.startsWith("/servicos/") && SERVICE_SEO[slug]) {
+    const path = normalize(url.pathname);
+    const slug = path.replace(/^\/servicos\//, "");
+    if (path.startsWith("/servicos/") && SERVICE_SEO[slug]) {
       const html = applyServiceHead(await asset.text(), slug);
       return new Response(method === "HEAD" ? null : html, { status: 200, headers });
+    }
+    // Rotas públicas (serviços, avaliações, sobre, bairros) já saem com o head certo.
+    if (!path.startsWith("/admin") && path !== "/agendar" && path !== "/meus-agendamentos" && path !== "/pagamento/retorno") {
+      const html = applyRouteHead(await asset.text(), path);
+      if (html) return new Response(method === "HEAD" ? null : html, { status: 200, headers });
     }
     return new Response(method === "HEAD" ? null : asset.body, { status: 200, headers });
   }

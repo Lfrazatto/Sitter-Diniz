@@ -863,3 +863,8 @@ body:has(.rv-lightbox) .ds-consent { display: none; }
 .bk-check { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 1.5; }
 .bk-check input { width: 20px; height: 20px; flex: none; margin-top: 2px; accent-color: var(--wine); }
 .bk-pet-profile .rv-photo-preview { margin-top: 8px; }
+
+/* Bloco 4 — reserva adiada e seções abaixo da dobra fora do primeiro layout. */
+.ds-booking-slot { min-height: 320px; }
+.ds-booking-loading { max-width: 640px; margin: 0 auto; padding: 48px 20px; text-align: center; color: var(--muted); font-size: 15px; }
+.ds-section:not(.ds-hero) { content-visibility: auto; contain-intrinsic-size: auto 720px; }
