@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { capitalize, parseISODate, toISODate, todayISO } from "@/lib/booking";
+import { capitalize, isClosedDate, parseISODate, slotsForDate, toISODate, todayISO } from "@/lib/booking";
 
 type Props = { value: string; min: string; max: string; onChange: (date: string) => void };
 
@@ -52,18 +52,21 @@ export default function BookingCalendar({ value, min, max, onChange }: Props) {
       <div className="bk-cal-grid" key={`${view.year}-${view.month}`}>
         {cells.map((cell, index) => {
           if (!cell) return <span className="bk-cal-empty" key={`empty-${index}`} aria-hidden="true" />;
-          const disabled = cell.iso < min || cell.iso > max;
+          const closed = isClosedDate(cell.iso);
+          const saturday = new Date(`${cell.iso}T12:00:00`).getDay() === 6;
+          const disabled = closed || cell.iso < min || cell.iso > max;
           const selected = cell.iso === value;
+          const lastSlot = slotsForDate(cell.iso).slice(-1)[0];
           const isToday = cell.iso === today;
           const label = new Date(`${cell.iso}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
           return (
             <button
               key={cell.iso}
               type="button"
-              className={`bk-cal-day ${selected ? "is-selected" : ""} ${isToday ? "is-today" : ""}`}
+              className={`bk-cal-day ${selected ? "is-selected" : ""} ${isToday ? "is-today" : ""} ${closed ? "is-closed" : ""} ${saturday ? "is-short" : ""}`}
               aria-pressed={selected}
               aria-current={isToday ? "date" : undefined}
-              aria-label={`${label}${disabled ? " (indisponível)" : ""}`}
+              aria-label={`${label}${closed ? " (fechado)" : disabled ? " (indisponível)" : saturday ? ` (sábado, último horário ${lastSlot})` : ""}`}
               disabled={disabled}
               onClick={() => onChange(cell.iso)}
             >
@@ -72,7 +75,7 @@ export default function BookingCalendar({ value, min, max, onChange }: Props) {
           );
         })}
       </div>
-      <p className="bk-cal-hint">Escolha uma data a partir de amanhã, em até 120 dias. A disponibilidade de cada horário é confirmada na agenda antes do pagamento.</p>
+      <p className="bk-cal-hint">Atendemos de segunda a sexta, das 8h às 19h, e aos sábados até as 15h. Domingo é fechado. Escolha uma data a partir de amanhã, em até 120 dias.</p>
     </div>
   );
 }

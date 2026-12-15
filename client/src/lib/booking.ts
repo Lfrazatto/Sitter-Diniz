@@ -20,6 +20,63 @@ export const defaultServices: Service[] = [
 export const petTypes = ["Cães", "Gatos", "Calopsitas", "Papagaios", "Agapornis", "Periquitos", "Coelhos", "Hamsters", "Porquinhos-da-índia", "Jabutis", "Outros"];
 export const timeOptions = ["08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30", "17:00", "17:30", "18:00", "19:00"];
 export const maxTimes = 6;
+
+/** Espelho das regras de functions/api/_availability.js (fonte da verdade no servidor). */
+export const scheduleRules = {
+  closedWeekdays: [0],
+  weekday: { start: "08:00", end: "19:00" },
+  saturday: { start: "08:00", lastStart: "15:00" },
+  slotMinutes: 30,
+  ranges: [
+    { start: "08:00", end: "11:30" },
+    { start: "14:00", end: "19:00" },
+  ],
+};
+export const hoursShort = "Seg a sex, 8h às 19h · Sábado, 8h às 15h";
+export const hoursFull = "Segunda a sexta, das 8h às 19h · Sábado, das 8h às 15h · Domingo fechado";
+
+const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+const timeOf = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+export const weekdayOf = (iso: string) => parseISODate(iso).getDay();
+export const isClosedDate = (iso: string) => scheduleRules.closedWeekdays.includes(weekdayOf(iso));
+
+export function slotsForDate(iso: string): string[] {
+  if (!iso || isClosedDate(iso)) return [];
+  const limit = weekdayOf(iso) === 6 ? minutesOf(scheduleRules.saturday.lastStart) : minutesOf(scheduleRules.weekday.end);
+  const slots: string[] = [];
+  for (const range of scheduleRules.ranges) {
+    const end = Math.min(minutesOf(range.end), limit);
+    for (let minutes = minutesOf(range.start); minutes <= end; minutes += scheduleRules.slotMinutes) slots.push(timeOf(minutes));
+  }
+  return slots;
+}
+
+export function nextOpenDate(iso: string): string {
+  const date = parseISODate(iso);
+  for (let guard = 0; guard < 14; guard += 1) {
+    const candidate = toISODate(date);
+    if (!isClosedDate(candidate)) return candidate;
+    date.setDate(date.getDate() + 1);
+  }
+  return iso;
+}
+
+export type Availability = { date: string; closed: boolean; slots: string[]; bookedTimes: string[]; freeSlots?: number; hoursText?: string };
+
+export async function fetchAvailability(date: string, signal?: AbortSignal): Promise<Availability> {
+  const response = await fetch(`/api/availability?date=${encodeURIComponent(date)}`, { signal });
+  const data = await readApiResponse(response);
+  if (!response.ok) throw new Error(data.error || "Não foi possível consultar a agenda.");
+  return {
+    date,
+    closed: Boolean(data.closed),
+    slots: Array.isArray(data.slots) ? data.slots : slotsForDate(date),
+    bookedTimes: Array.isArray(data.bookedTimes) ? data.bookedTimes : [],
+    freeSlots: data.freeSlots,
+    hoursText: data.hoursText,
+  };
+}
 export const STORAGE_KEY = "diniz_saved_bookings";
 
 export const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

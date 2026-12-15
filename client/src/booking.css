@@ -101,6 +101,9 @@
 .bk-cal-day.is-selected { background: var(--wine); color: #fff; box-shadow: 0 8px 18px rgba(123, 51, 75, .28); font-weight: 700; }
 .bk-cal-day.is-selected::after { background: #fff; }
 .bk-cal-day:disabled { color: #ddcbc9; cursor: not-allowed; }
+.bk-cal-day.is-closed:disabled { color: #c9b4b2; text-decoration: line-through; text-decoration-thickness: 1px; background: repeating-linear-gradient(135deg, #f7eeec 0 4px, #fdf8f6 4px 8px); }
+.bk-cal-day.is-short:not(:disabled)::before { content: ""; position: absolute; top: 5px; width: 3px; height: 3px; border-radius: 50%; background: var(--rose, #c98b95); }
+.bk-cal-day.is-short.is-selected::before { background: #fff; }
 .bk-cal-empty { aspect-ratio: 1 / 1; }
 .bk-cal-hint { font-size: 10.5px; color: var(--muted); line-height: 1.55; margin: 10px 0 0; }
 

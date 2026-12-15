@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Clock3 } from "lucide-react";
-import { maxTimes, timeOptions } from "@/lib/booking";
+import { maxTimes } from "@/lib/booking";
 
-type Props = { value: string[]; booked: string[]; loading: boolean; onChange: (time: string) => void; onClear: () => void };
+type Props = { value: string[]; slots: string[]; closed?: boolean; booked: string[]; loading: boolean; onChange: (time: string) => void; onClear: () => void };
 
-export default function TimeSlots({ value, booked, loading, onChange, onClear }: Props) {
+export default function TimeSlots({ value, slots, closed, booked, loading, onChange, onClear }: Props) {
   const [warning, setWarning] = useState("");
 
   const handle = (time: string) => {
@@ -16,7 +16,7 @@ export default function TimeSlots({ value, booked, loading, onChange, onClear }:
     onChange(time);
   };
 
-  const free = timeOptions.filter(time => !booked.includes(time)).length;
+  const free = slots.filter(time => !booked.includes(time)).length;
 
   return (
     <div className="bk-slots">
@@ -30,13 +30,15 @@ export default function TimeSlots({ value, booked, loading, onChange, onClear }:
           {value.length > 0 && <button type="button" onClick={() => { setWarning(""); onClear(); }}>Limpar</button>}
         </div>
       </div>
-      {loading ? (
+      {closed ? (
+        <p className="bk-notice" role="status">Domingo é nosso dia de descanso. Escolha outra data.</p>
+      ) : loading ? (
         <div className="bk-slots-skeleton" aria-hidden="true">
-          {timeOptions.map(time => <span key={time} />)}
+          {slots.map(time => <span key={time} />)}
         </div>
       ) : (
         <div className="bk-slots-grid">
-          {timeOptions.map(time => {
+          {slots.map(time => {
             const busy = booked.includes(time);
             const chosen = value.includes(time);
             return (
@@ -55,13 +57,13 @@ export default function TimeSlots({ value, booked, loading, onChange, onClear }:
           })}
         </div>
       )}
-      <div className="bk-legend" aria-hidden="true">
+      {!closed && <div className="bk-legend" aria-hidden="true">
         <span><i className="is-free" /> Disponível</span>
         <span><i className="is-chosen" /> Selecionado</span>
         <span><i className="is-busy" /> Reservado</span>
-      </div>
+      </div>}
       {warning && <p className="bk-notice error" role="alert">{warning}</p>}
-      {!loading && free === 0 && <p className="bk-notice" role="status">Todos os horários deste dia já estão reservados. Escolha outra data.</p>}
+      {!closed && !loading && free === 0 && <p className="bk-notice" role="status">Todos os horários deste dia já estão reservados. Escolha outra data.</p>}
     </div>
   );
 }

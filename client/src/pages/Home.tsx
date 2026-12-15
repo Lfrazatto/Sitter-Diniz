@@ -380,7 +380,7 @@ export default function Home() {
               <div>
                 <p className="ds-eyebrow"><span /> Vamos cuidar juntos?</p>
                 <h2>Seu pet em boas mãos <em>começa aqui.</em></h2>
-                <p>Atendimento em Osasco e região, de segunda a sábado, das 7h às 21h.</p>
+                <p>Atendimento em Osasco e região: segunda a sexta, das 8h às 19h; sábado, das 8h às 15h. Domingo fechado.</p>
               </div>
               <div className="ds-contact-actions">
                 <a className="ds-btn ds-btn-light" href="https://wa.me/5511933753207" target="_blank" rel="noreferrer"><MessageCircle size={18} aria-hidden="true" /> WhatsApp</a>

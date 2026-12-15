@@ -23,6 +23,7 @@ import {
 import { ensurePaymentSchema, infinitepayConfig } from "./_infinitepay.js";
 import { ensureEmailSchema, scheduleEmailEvent } from "./_email.js";
 import { requestRefund } from "./_refund.js";
+import { availabilityForDate, validateTimes } from "./_availability.js";
 
 
 export async function onRequestGet({ request, env }) {
@@ -38,8 +39,10 @@ export async function onRequestGet({ request, env }) {
   // Disponibilidade pública: apenas horários ocupados, sem nenhum dado pessoal.
   if (!token && !code && date) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return error("Informe uma data válida.");
+    const schedule = availabilityForDate(date);
+    if (schedule.closed) return json({ ...schedule, bookedTimes: [] });
     const busy = await busyTimesForDate(env, date);
-    return json({ bookedTimes: [...busy].sort() });
+    return json({ ...schedule, bookedTimes: [...busy].sort() });
   }
 
   // Token individual da reserva: o próprio cliente acompanha o pedido dele.
@@ -121,12 +124,8 @@ export async function onRequestPost({ request, env, ctx }) {
   const firstSlot = new Date(`${date}T${times[0]}:00-03:00`);
   if (Number.isNaN(firstSlot.getTime()) || firstSlot.getTime() < Date.now() - 5 * 60 * 1000) return error("Escolha uma data e horário futuros.");
   if (firstSlot.getTime() > Date.now() + 120 * 86400000) return error("A agenda aceita reservas para até 120 dias à frente.");
-  const outsideHours = times.filter((time) => {
-    const [hours, minutes] = time.split(":").map(Number);
-    const minutesOfDay = hours * 60 + minutes;
-    return minutesOfDay < 7 * 60 || minutesOfDay > 21 * 60;
-  });
-  if (outsideHours.length) return error(`Atendemos entre 7h e 21h. Ajuste o horário ${outsideHours.join(", ")}.`);
+  const scheduleError = validateTimes(date, times);
+  if (scheduleError) return json({ error: scheduleError, code: "outside_hours" }, 400);
 
   const perVisitCents = selected.reduce((sum, service) => sum + service.priceCents, 0);
   const totalCents = perVisitCents * times.length;

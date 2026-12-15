@@ -8,8 +8,8 @@ import TimeSlots from "./TimeSlots";
 import AnimatedMoney from "./AnimatedMoney";
 import { Field, Notice, StatusPanel } from "./ui";
 import {
-  defaultServices, formatDate, formatDateLong, maskCep, maskPhone, maxBookingDate, money, paymentStatusText,
-  readApiResponse, rememberSavedBooking, tomorrow, type Address, type Booking, type Diagnosis, type Hold, type PaymentTransaction, type Service,
+  defaultServices, fetchAvailability, formatDate, formatDateLong, maskCep, maskPhone, maxBookingDate, money, nextOpenDate, paymentStatusText,
+  readApiResponse, rememberSavedBooking, slotsForDate, tomorrow, type Address, type Booking, type Diagnosis, type Hold, type PaymentTransaction, type Service,
 } from "@/lib/booking";
 
 const stepTitles = ["Escolha seus serviços", "Escolha a data e os horários", "Seus dados", "Pagamento seguro"];
@@ -24,8 +24,13 @@ const emptyForm: FormState = { customerName: "", phone: "", petName: "", petType
 export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
   const [services, setServices] = useState<Service[]>(defaultServices);
   const [selected, setSelected] = useState<string[]>(["viagem"]);
-  const [date, setDate] = useState(tomorrow);
-  const [times, setTimes] = useState<string[]>(["10:00"]);
+  const [date, setDate] = useState(() => nextOpenDate(tomorrow()));
+  const [times, setTimes] = useState<string[]>(() => {
+    const firstDay = slotsForDate(nextOpenDate(tomorrow()));
+    return firstDay.includes("10:00") ? ["10:00"] : firstDay.slice(0, 1);
+  });
+  const [slots, setSlots] = useState<string[]>(() => slotsForDate(nextOpenDate(tomorrow())));
+  const [closed, setClosed] = useState(false);
   const [bookedTimes, setBookedTimes] = useState<string[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(true);
   const [step, setStep] = useState(1);
@@ -109,15 +114,25 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
   useEffect(() => {
     let active = true;
     setSlotsLoading(true);
-    fetch(`/api/bookings?date=${encodeURIComponent(date)}`)
-      .then(response => response.ok ? response.json() : null)
+    fetchAvailability(date)
       .then(data => {
         if (!active) return;
-        const busy: string[] = data?.bookedTimes || [];
-        setBookedTimes(busy);
-        setTimes(current => current.filter(time => !busy.includes(time)));
+        setSlots(data.slots);
+        setClosed(data.closed);
+        setBookedTimes(data.bookedTimes);
+        setTimes(current => current.filter(time => data.slots.includes(time) && !data.bookedTimes.includes(time)));
+        if (data.closed) {
+          setNotice("Domingo é nosso dia de descanso. Escolha outra data.");
+          setDate(current => current === date ? nextOpenDate(date) : current);
+        }
       })
-      .catch(() => { if (active) setBookedTimes([]); })
+      .catch(() => {
+        if (!active) return;
+        const fallback = slotsForDate(date);
+        setSlots(fallback);
+        setClosed(fallback.length === 0);
+        setBookedTimes([]);
+      })
       .finally(() => { if (active) setSlotsLoading(false); });
     return () => { active = false; };
   }, [date]);
@@ -192,6 +207,10 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
 
   const changeDate = (value: string) => {
     setNotice("");
+    if (!slotsForDate(value).length) {
+      setNotice("Não atendemos aos domingos. Escolha outra data.");
+      return;
+    }
     setDate(value);
     setTimes([]);
   };
@@ -315,7 +334,8 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
   function resetBooking() {
     setHold(null); setBooking(null); setPaid(false); setStep(1);
     setPaymentTransaction(null); setPaymentNotice(""); setPaymentDiagnosis(null); setNotice("");
-    setSelected(["viagem"]); setTimes(["10:00"]); setDate(tomorrow());
+    const firstDay = nextOpenDate(tomorrow());
+    setSelected(["viagem"]); setTimes(slotsForDate(firstDay).includes("10:00") ? ["10:00"] : []); setDate(firstDay);
     setForm(emptyForm); setErrors({}); setRemaining("");
     window.setTimeout(() => document.getElementById("agendamento")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   }
@@ -373,11 +393,11 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
             <button type="button" className="bk-back" onClick={() => goTo(1)}><ArrowLeft size={15} aria-hidden="true" /> Voltar para serviços</button>
             <div className="bk-body-head">
               <b>Quando vamos cuidar dele?</b>
-              <small>Você pode marcar até 6 visitas no mesmo dia.</small>
+              <small>Atendemos de segunda a sexta, das 8h às 19h, e aos sábados até as 15h. Domingo é fechado. Marque até 6 visitas no mesmo dia.</small>
             </div>
             <div className="bk-datetime">
               <BookingCalendar value={date} min={minDate} max={maxDate} onChange={changeDate} />
-              <TimeSlots value={times} booked={bookedTimes} loading={slotsLoading} onChange={toggleTime} onClear={() => setTimes([])} />
+              <TimeSlots value={times} slots={slots} closed={closed} booked={bookedTimes} loading={slotsLoading} onChange={toggleTime} onClear={() => setTimes([])} />
             </div>
             <div className="bk-selection-summary">
               <span><Sparkles size={15} aria-hidden="true" /> {formatDateLong(date)}</span>

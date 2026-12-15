@@ -77,7 +77,7 @@ export default function SiteHeader() {
           </a>
         ))}
         <a className="ds-btn" href={bookingHref} onClick={() => setOpen(false)}>Agendar atendimento <ArrowUpRight size={15} aria-hidden="true" /></a>
-        <p className="ds-mobile-note">Atendimento em Osasco e região, de segunda a sábado, das 7h às 21h. <a href="https://wa.me/5511933753207" target="_blank" rel="noreferrer">Falar no WhatsApp</a>.</p>
+        <p className="ds-mobile-note">Atendimento em Osasco e região: segunda a sexta, das 8h às 19h; sábado, das 8h às 15h. Domingo fechado. <a href="https://wa.me/5511933753207" target="_blank" rel="noreferrer">Falar no WhatsApp</a>.</p>
       </nav>
     </div>
   </>;
