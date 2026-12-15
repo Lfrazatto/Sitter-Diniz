@@ -27,7 +27,7 @@ Platform configuration is readable and editable through `webdev.config`. Default
 As fotos de depoimentos ficam no R2, nunca no código. Para ativar:
 
 1. Cloudflare → **R2** → **Create bucket** → nome `diniz-media` (plano gratuito aceita). Opcional: outro bucket `diniz-media-preview` para previews.
-2. O binding `MEDIA` já está declarado em `wrangler.toml` (binding `MEDIA`, bucket `diniz-media`). Se preferir pelo painel: **Pages → projeto → Settings → Functions → R2 bucket bindings → Add → variable `MEDIA`, bucket `diniz-media`**.
+2. Declare o binding: no painel, **Pages → projeto → Settings → Functions → R2 bucket bindings → Add → variable `MEDIA`, bucket `diniz-media`**. Ou descomente o bloco `[[r2_buckets]]` em `wrangler.toml` (ele vem comentado porque o Pages não publica se o bucket não existir). Outra opção pelo painel: **Pages → projeto → Settings → Functions → R2 bucket bindings → Add → variable `MEDIA`, bucket `diniz-media`**.
 3. Faça um novo deploy (`git push` na `main`).
 
 Sem o binding, o site funciona normalmente: o admin mostra o aviso "bucket R2 de fotos (binding MEDIA) ainda não está configurado" e o formulário público esconde o campo de foto ("Foto disponível em breve").

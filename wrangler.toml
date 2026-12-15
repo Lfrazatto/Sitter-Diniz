@@ -1,13 +1,14 @@
-# Configuração do projeto Cloudflare Pages (integração com o GitHub, branch main).
-# Bindings e variáveis declarados aqui valem para o deploy feito pelo Pages.
+# Configuração do projeto Cloudflare Pages (deploy automático pelo GitHub, branch main).
 name = "pet-amor"
 compatibility_date = "2025-06-01"
 pages_build_output_dir = "dist/public"
 
-# Fotos de depoimentos e galeria. Crie o bucket ANTES do próximo deploy:
-# Painel Cloudflare > R2 > Create bucket > "diniz-media".
-# Sem o binding, o site funciona normalmente e o formulário esconde o campo de foto.
-[[r2_buckets]]
-binding = "MEDIA"
-bucket_name = "diniz-media"
-preview_bucket_name = "diniz-media-preview"
+# Bucket de fotos de depoimentos/galeria (binding MEDIA). Fica desligado até o
+# bucket "diniz-media" existir no R2, porque o Pages recusa publicar um binding
+# que aponta para bucket inexistente. Depois de criar o bucket em R2 > Create
+# bucket, apague os dois "#" das linhas abaixo e publique de novo:
+#
+# [[r2_buckets]]
+# binding = "MEDIA"
+# bucket_name = "diniz-media"
+# preview_bucket_name = "diniz-media-preview"
