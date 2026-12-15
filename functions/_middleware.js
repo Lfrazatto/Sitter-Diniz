@@ -39,7 +39,6 @@ const SECURITY_HEADERS = {
 
 /** Rotas atendidas pela aplicação React (todas as URLs ficam preservadas). */
 const SPA_ROUTES = new Set([
-  "/",
   "/agendar",
   "/servicos",
   "/avaliacoes",
@@ -59,24 +58,6 @@ function normalize(pathname) {
 function isSpaRoute(pathname) {
   const path = normalize(pathname);
   return SPA_ROUTES.has(path) || path.startsWith("/admin/") || path.startsWith("/servicos/") || path.startsWith("/bairros/");
-}
-
-/**
- * O CSS do site sai embutido no HTML: sem requisição bloqueando a renderização.
- * O arquivo tem hash no nome, então o texto fica em cache dentro do isolate.
- */
-let cssCache = null;
-
-async function inlineStyles(context, html) {
-  const match = html.match(/<link rel="stylesheet" crossorigin href="(\/assets\/[^"]+\.css)">/);
-  if (!match) return html;
-  const href = match[1];
-  if (cssCache?.href !== href) {
-    const asset = await context.env.ASSETS.fetch(new URL(href, new URL(context.request.url)));
-    if (!asset.ok) return html;
-    cssCache = { href, css: (await asset.text()).replace(/<\/style/gi, "<\\/style") };
-  }
-  return html.replace(match[0], `<style>${cssCache.css}</style>`);
 }
 
 async function serveAsset(context, path, contentType, status = 200) {
@@ -107,14 +88,16 @@ export async function onRequest(context) {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
     const path = normalize(url.pathname);
     const slug = path.replace(/^\/servicos\//, "");
-    const base = path.startsWith("/admin") || path === "/agendar" || path === "/meus-agendamentos" || path === "/pagamento/retorno";
     if (path.startsWith("/servicos/") && SERVICE_SEO[slug]) {
-      const html = await inlineStyles(context, applyServiceHead(await asset.text(), slug));
+      const html = applyServiceHead(await asset.text(), slug);
       return new Response(method === "HEAD" ? null : html, { status: 200, headers });
     }
-    // Rotas públicas (home, serviços, avaliações, sobre, bairros) já saem com o head certo.
-    const html = base ? applyRouteHead(await asset.text(), path) : await inlineStyles(context, applyRouteHead(await asset.text(), path));
-    return new Response(method === "HEAD" ? null : html, { status: 200, headers });
+    // Rotas públicas (serviços, avaliações, sobre, bairros) já saem com o head certo.
+    if (!path.startsWith("/admin") && path !== "/agendar" && path !== "/meus-agendamentos" && path !== "/pagamento/retorno") {
+      const html = applyRouteHead(await asset.text(), path);
+      if (html) return new Response(method === "HEAD" ? null : html, { status: 200, headers });
+    }
+    return new Response(method === "HEAD" ? null : asset.body, { status: 200, headers });
   }
 
   // O arquivo de configuração da plataforma é estático: não deve cair no 404 de /api.
