@@ -72,6 +72,14 @@ test("com API Key envia header e options de pagamento único e expiração", asy
   assert.deepEqual(sent.body.options.payment_methods_enabled, ["pix"]);
 });
 
+test("com API Key não envia handle, mesmo com as duas variáveis configuradas", async () => {
+  const env = { INFINITEPAY_API_KEY: "inchk_teste_1234567890abcdef", INFINITEPAY_HANDLE: "Diniz-maris", PUBLIC_SITE_URL: "https://pet-amor.pages.dev" };
+  await createCheckoutLink(env, { booking, orderNsu: "DS-AB12-PIX-3", token: "tok", method: "PIX" });
+  const sent = calls[0];
+  assert.equal(sent.init.headers["X-Api-Key"], "inchk_teste_1234567890abcdef");
+  assert.equal(sent.body.handle, undefined, "a chave identifica a conta; handle junto causa 403");
+});
+
 test("recusa valor abaixo do mínimo de R$ 1,00", async () => {
   const env = { INFINITEPAY_HANDLE: "dinizsitter" };
   await assert.rejects(

@@ -211,7 +211,11 @@ export async function createCheckoutLink(env, { booking, orderNsu, token, origin
     redirect_url: redirect.toString(),
     webhook_url: `${site}/api/payments/webhook`,
   };
-  if (config.handle) body.handle = config.handle;
+  // Com API Key a chave já identifica a conta: enviar a handle junto faz a InfinitePay
+  // responder 403 quando a tag e a chave pertencem a cadastros diferentes (ou quando a
+  // tag tem diferença de maiúsculas/minúsculas). Sem chave, a handle é a única forma de
+  // identificar a conta, então continua sendo enviada.
+  if (config.handle && !config.apiKey) body.handle = config.handle;
   const phone = phoneForCheckout(booking.phone);
   if (booking.customer_name || phone) {
     body.customer = { name: String(booking.customer_name || "").slice(0, 120) };
@@ -253,7 +257,7 @@ export async function checkPayment(env, { orderNsu, transactionNsu, slug }) {
   const config = infinitepayConfig(env);
   if (!orderNsu || !transactionNsu || !slug) return { success: false, paid: false, skipped: true };
   const body = { order_nsu: String(orderNsu), transaction_nsu: String(transactionNsu), slug: String(slug) };
-  if (config.handle) body.handle = config.handle;
+  if (config.handle && !config.apiKey) body.handle = config.handle;
   // Duas tentativas: instabilidade momentânea da InfinitePay não pode virar pagamento perdido.
   let data;
   for (let attempt = 0; attempt < 2; attempt += 1) {
