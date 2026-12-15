@@ -8,6 +8,8 @@
  * 308 para "/" e perde o caminho pedido. Servindo o arquivo com status 200,
  * a URL é preservada e o wouter renderiza a página correta.
  */
+import { SERVICE_SEO, applyServiceHead } from "./api/_serviceSeo.js";
+
 const CSP = [
   "default-src 'self'",
   "script-src 'self' 'sha256-2SdXruISJpIfwDKUy3gkGjpp05R4iwYxCnEicYzHhDY='",
@@ -52,7 +54,7 @@ function normalize(pathname) {
 
 function isSpaRoute(pathname) {
   const path = normalize(pathname);
-  return SPA_ROUTES.has(path) || path.startsWith("/admin/");
+  return SPA_ROUTES.has(path) || path.startsWith("/admin/") || path.startsWith("/servicos/");
 }
 
 async function serveAsset(context, path, contentType, status = 200) {
@@ -72,6 +74,11 @@ export async function onRequest(context) {
   if ((method === "GET" || method === "HEAD") && isSpaRoute(url.pathname)) {
     const { asset, headers } = await serveAsset(context, "/index.html", "text/html; charset=utf-8");
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
+    const slug = normalize(url.pathname).replace(/^\/servicos\//, "");
+    if (url.pathname.startsWith("/servicos/") && SERVICE_SEO[slug]) {
+      const html = applyServiceHead(await asset.text(), slug);
+      return new Response(method === "HEAD" ? null : html, { status: 200, headers });
+    }
     return new Response(method === "HEAD" ? null : asset.body, { status: 200, headers });
   }
 

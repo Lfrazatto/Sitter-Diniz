@@ -185,6 +185,18 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        // Separa runtime (react/wouter), componentes de interface e demais
+        // dependências para o navegador baixar menos JS na primeira visita.
+        manualChunks(id: string) {
+          if (!id.includes("node_modules")) return undefined;
+          if (/node_modules\/(react|react-dom|scheduler|wouter)\//.test(id)) return "react";
+          if (/node_modules\/(@radix-ui|sonner|cmdk|vaul|lucide-react)\//.test(id)) return "ui";
+          return "vendor";
+        },
+      },
+    },
   },
   server: {
     host: true,

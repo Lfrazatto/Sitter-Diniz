@@ -10,6 +10,7 @@ import MobileCta from "./components/site/MobileCta";
 // Rotas secundárias carregam sob demanda para manter a página inicial leve.
 const Admin = lazy(() => import("./pages/Admin"));
 const Services = lazy(() => import("./pages/Services"));
+const ServiceDetail = lazy(() => import("./pages/ServiceDetail"));
 const PaymentReturn = lazy(() => import("./pages/PaymentReturn"));
 const MyBookings = lazy(() => import("./pages/MyBookings"));
 const Reviews = lazy(() => import("./pages/Reviews"));
@@ -24,6 +25,7 @@ function Router() {
       <Route path="/" component={Home} />
       <Route path="/agendar" component={Home} />
       <Route path="/servicos" component={Services} />
+      <Route path="/servicos/:slug" component={ServiceDetail} />
       <Route path="/avaliacoes" component={Reviews} />
       <Route path="/pagamento/retorno" component={PaymentReturn} />
       <Route path="/meus-agendamentos" component={MyBookings} />

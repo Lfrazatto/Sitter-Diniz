@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { Link } from "wouter";
 import { ArrowRight, ArrowUpRight, CalendarDays, Camera, Clock3, MapPin, ShieldCheck } from "lucide-react";
 import { useSeo } from "@/hooks/useSeo";
 import SiteHeader from "@/components/site/SiteHeader";
 import SiteFooter from "@/components/site/SiteFooter";
 import Reveal from "@/components/site/Reveal";
-import { catalog, money, type ServicePrice } from "@/lib/catalog";
+import { catalog, money } from "@/lib/catalog";
+import { useServicePrices } from "@/lib/prices";
+import { servicesContent } from "@/lib/servicesContent";
 
 const facts = [
   { icon: ShieldCheck, text: "Formação em Auxiliar Veterinária" },
@@ -18,15 +21,8 @@ export default function Services() {
     description: "Visita domiciliar, alimentação, higiene, banho, passeios, pós-operatório e cuidados especiais. Confira os valores atualizados e agende com Pix ou cartão.",
     path: "/servicos",
   });
-  const [prices, setPrices] = useState<ServicePrice[]>([]);
+  const prices = useServicePrices();
   const [region, setRegion] = useState({ cep: "", neighborhood: "" });
-
-  useEffect(() => {
-    fetch("/api/settings")
-      .then(response => response.ok ? response.json() : null)
-      .then(data => setPrices(data?.services || []))
-      .catch(() => undefined);
-  }, []);
 
   const servicePrice = (id: string) => prices.find(item => item.id === id);
 
@@ -61,15 +57,20 @@ export default function Services() {
                     <span className="ds-service-icon"><Icon size={21} aria-hidden="true" /></span>
                     <span className="ds-service-tag">{service.category}</span>
                   </div>
-                  <h2>{service.title}</h2>
+                  <h2><Link href={`/servicos/${servicesContent.find(entry => entry.id === service.id)?.slug || ""}`}>{service.title}</Link></h2>
                   <p>{service.text}</p>
                   <div className="ds-service-meta">
                     <b>{current ? money(current.priceCents) : "Consulte"}</b>
                     <span><Clock3 size={13} aria-hidden="true" /> {current ? `${current.duration} min por visita` : "valor no agendamento"}</span>
                   </div>
-                  <a className="ds-service-link" href={`/?service=${service.id}#agendamento`} >
-                    <CalendarDays size={15} aria-hidden="true" /> Agendar este serviço
-                  </a>
+                  <div className="ds-service-links">
+                    <Link className="ds-service-link" href={`/servicos/${servicesContent.find(entry => entry.id === service.id)?.slug || ""}`}>
+                      Ver detalhes <ArrowRight size={14} aria-hidden="true" />
+                    </Link>
+                    <a className="ds-service-link" href={`/?service=${service.id}#agendamento`}>
+                      <CalendarDays size={15} aria-hidden="true" /> Agendar
+                    </a>
+                  </div>
                 </article>
               </Reveal>;
             })}

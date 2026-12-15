@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useLocation } from "wouter";
+import { useState } from "react";
+import { Link, useLocation } from "wouter";
 import {
   ArrowRight, ArrowUpRight, CalendarDays, Camera, ChevronDown, ClipboardCheck,
   Clock3, Heart, Instagram, MapPin, MessageCircle, PawPrint, ShieldCheck, Stethoscope,
@@ -10,7 +10,9 @@ import SiteHeader from "@/components/site/SiteHeader";
 import SiteFooter from "@/components/site/SiteFooter";
 import Reveal from "@/components/site/Reveal";
 import CountUp from "@/components/site/CountUp";
-import { catalog, money, type ServicePrice } from "@/lib/catalog";
+import { catalog, money } from "@/lib/catalog";
+import { useServicePrices } from "@/lib/prices";
+import { servicesContent } from "@/lib/servicesContent";
 
 
 
@@ -55,7 +57,7 @@ export default function Home() {
     description: "Pet sitter em Osasco e região: visita domiciliar, alimentação, banho, passeios e cuidados especiais para cães, gatos e pequenos animais. Agende online com Pix ou cartão.",
     path: "/",
   });
-  const [prices, setPrices] = useState<ServicePrice[]>([]);
+  const prices = useServicePrices();
   const [openFaq, setOpenFaq] = useState(0);
   function selectService(event: React.MouseEvent<HTMLAnchorElement>, id: string) {
     if (location !== "/") return;
@@ -129,7 +131,7 @@ export default function Home() {
                     <span className="ds-service-icon"><Icon size={21} aria-hidden="true" /></span>
                     <span className="ds-service-tag">{service.category}</span>
                   </div>
-                  <h3>{service.title}</h3>
+                  <h3><Link href={`/servicos/${servicesContent.find(entry => entry.id === service.id)?.slug || ""}`}>{service.title}</Link></h3>
                   <p>{service.text}</p>
                   <div className="ds-service-meta">
                     <b>{current ? money(current.priceCents) : "Consulte"}</b>

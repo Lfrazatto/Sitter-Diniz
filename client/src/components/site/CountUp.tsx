@@ -17,11 +17,11 @@ export default function CountUp({ value, duration = 1100 }: CountUpProps) {
       setCurrent(value);
       return;
     }
-    setCurrent(0);
     let frame = 0;
     const observer = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting) || started.current) return;
       started.current = true;
+      setCurrent(0);
       const start = performance.now();
       const tick = (now: number) => {
         const progress = Math.min(1, (now - start) / duration);
