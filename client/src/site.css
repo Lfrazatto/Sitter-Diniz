@@ -868,3 +868,10 @@ body:has(.rv-lightbox) .ds-consent { display: none; }
 .ds-booking-slot { min-height: 320px; }
 .ds-booking-loading { max-width: 640px; margin: 0 auto; padding: 48px 20px; text-align: center; color: var(--muted); font-size: 15px; }
 .ds-section:not(.ds-hero) { content-visibility: auto; contain-intrinsic-size: auto 720px; }
+
+/* História da Mariana */
+.ds-credential-list { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
+.ds-credential-list li { position: relative; padding-left: 22px; font-size: .95rem; line-height: 1.5; color: var(--ink); }
+.ds-credential-list li::before { content: ""; position: absolute; left: 2px; top: .55em; width: 8px; height: 8px; border-radius: 50%; background: var(--wine); }
+.ds-story:nth-of-type(even) { background: var(--paper); }
+.ds-story-copy b { color: var(--wine); }

@@ -33,9 +33,9 @@ export const ROUTE_SEO = {
   },
   "/sobre-a-mariana": {
     title: "Sobre a Mariana Diniz — pet sitter em Osasco | Diniz Sitter",
-    description: "Conheça a Mariana, fundadora da Diniz Sitter, formada em Auxiliar Veterinária, e como ela cuida de cães, gatos e aves em Osasco e região.",
+    description: "Conheça a Mariana Diniz, fundadora da Diniz Sitter, formada em Auxiliar Veterinária, apaixonada por animais e que atende cães, gatos, aves e pets ornamentais em Osasco e região.",
     h1: "Sobre a Mariana",
-    intro: "Formação em Auxiliar Veterinária, atendimento domiciliar em Osasco e região e o cuidado que respeita a rotina de cada pet.",
+    intro: "Formação em Auxiliar Veterinária, convivência com diferentes espécies e o cuidado que respeita a rotina de cada pet.",
     crumb: ["Sobre a Mariana", "/sobre-a-mariana"],
   },
   "/bairros": {

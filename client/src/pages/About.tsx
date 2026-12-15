@@ -26,7 +26,7 @@ type Review = { id: string; name: string; petName?: string | null; rating: numbe
 export default function About() {
   useSeo({
     title: "Sobre a Mariana — Diniz Sitter | Pet sitter em Osasco",
-    description: "Conheça a Mariana, fundadora da Diniz Sitter: formação em Auxiliar Veterinária, método de cuidado domiciliar e histórias de tutores atendidos em Osasco e região.",
+    description: "Conheça a Mariana Diniz, fundadora da Diniz Sitter: formada em Auxiliar Veterinária, apaixonada por animais e atende cães, gatos, aves e pets ornamentais em Osasco e região.",
     path: "/sobre-a-mariana",
     jsonLd: {
       "@context": "https://schema.org",
@@ -37,7 +37,7 @@ export default function About() {
       image: `${SITE_URL}/assets/mariana-pet-02.webp`,
       url: `${SITE_URL}/sobre-a-mariana`,
       worksFor: { "@type": "LocalBusiness", name: "Diniz Sitter", url: SITE_URL },
-      knowsAbout: ["cuidado domiciliar de cães e gatos", "auxiliar veterinária", "rotina alimentar", "administração de medicamentos"],
+      knowsAbout: ["cuidado domiciliar de cães, gatos, aves e pets ornamentais", "auxiliar veterinária", "comportamento animal", "rotina alimentar", "administração de medicamentos"],
     },
   });
 
@@ -88,7 +88,7 @@ export default function About() {
           <Reveal>
             <p className="ds-eyebrow"><span /> Quem cuida do seu pet</p>
             <h1>Mariana Diniz: cuidado com <em>nome, rosto e rotina.</em></h1>
-            <p className="ds-lead">Fundadora da Diniz Sitter, pet sitter e formada em Auxiliar Veterinária. Atendo cães, gatos e pequenos animais no ambiente em que eles já se sentem seguros: a própria casa.</p>
+            <p className="ds-lead">Fundadora da Diniz Sitter, pet sitter e formada em Auxiliar Veterinária. Atendo cães, gatos, aves e pets ornamentais no ambiente em que eles já se sentem seguros: a própria casa.</p>
             <div className="ds-hero-actions">
               <a className="ds-btn" href="/#agendamento">Agendar com a Mariana <ArrowUpRight size={16} aria-hidden="true" /></a>
               <a className="ds-btn ds-btn-ghost" href="https://wa.me/5511933753207" target="_blank" rel="noreferrer"><MessageCircle size={16} aria-hidden="true" /> Falar no WhatsApp</a>
@@ -112,10 +112,9 @@ export default function About() {
             <h2>Como a Diniz Sitter <em>começou.</em></h2>
           </Reveal>
           <Reveal delay={60} className="ds-story-copy">
-            <p>Eu sou a Mariana, apaixonada por animais e fundadora da Diniz Sitter. Criei este espaço para que você possa viajar, trabalhar ou simplesmente respirar tranquilo sabendo que seu melhor amigo está em boas mãos.</p>
-            <p className="ds-placeholder">[A PREENCHER: quando e por que a Diniz Sitter começou — ano, primeiro pet atendido, cidade e o que motivou a criar o serviço.]</p>
-            <p className="ds-placeholder">[A PREENCHER: como os animais entraram na sua vida — infância, pets próprios, voluntariado ou experiência anterior.]</p>
-            <p>Sou formada em Auxiliar Veterinária e meu trabalho respeita a rotina de cada animal, transformando cada visita em um momento seguro, leve e cheio de carinho.</p>
+            <p>Olá! Eu sou a Mariana e quero contar um pouco da minha trajetória, da minha paixão pelos animais e de como nasceu a Diniz Sitter.</p>
+            <p>Minha conexão com o mundo animal sempre foi muito especial. Desde cedo tive um carinho enorme pelos animais e uma curiosidade em conhecer diferentes espécies, entender seus comportamentos e aprender sobre suas necessidades. Com o tempo, percebi que esse interesse poderia se transformar em algo maior: uma profissão.</p>
+            <p>Foi assim que comecei a buscar conhecimento na área veterinária e o trabalho direto com o cuidado e o bem-estar animal.</p>
           </Reveal>
         </div>
       </section>
@@ -128,31 +127,72 @@ export default function About() {
                 <p className="ds-eyebrow"><span /> Formação e credenciais</p>
                 <h2 id="titulo-formacao">Preparo para cuidar <em>com segurança.</em></h2>
               </div>
-              <p>Formação técnica e experiência prática andam juntas. Complete abaixo com os detalhes verificáveis.</p>
+              <p>Conhecimento, observação e responsabilidade andam juntos em cada visita.</p>
             </div>
           </Reveal>
           <div className="ds-credential-grid">
             <Reveal><article className="ds-credential-card">
               <span className="ds-credential-icon"><Stethoscope size={20} aria-hidden="true" /></span>
               <h3>Auxiliar Veterinária</h3>
-              <p>Formação que sustenta o olhar técnico durante as visitas.</p>
-              <p className="ds-placeholder">[A PREENCHER: instituição, cidade e ano de conclusão.]</p>
+              <p>Formação técnica que sustenta o olhar atento durante as visitas.</p>
+              <ul className="ds-credential-list">
+                <li>Anatomia animal e parâmetros vitais</li>
+                <li>Comportamento, manejo e contenção</li>
+                <li>Biossegurança e cuidados básicos</li>
+                <li>Rotina clínica</li>
+              </ul>
             </article></Reveal>
             <Reveal delay={60}><article className="ds-credential-card">
               <span className="ds-credential-icon"><ShieldCheck size={20} aria-hidden="true" /></span>
-              <h3>Cursos e certificados</h3>
-              <p>Especializações em comportamento, primeiros socorros ou bem-estar animal.</p>
-              <p className="ds-placeholder">[A PREENCHER: nome dos cursos, instituição e carga horária.]</p>
+              <h3>Olhar técnico no dia a dia</h3>
+              <p>Animais não expressam verbalmente o que sentem; perceber mudanças de comportamento faz toda a diferença.</p>
+              <ul className="ds-credential-list">
+                <li>Observação constante durante a visita</li>
+                <li>Respeito à orientação do veterinário</li>
+                <li>Aviso ao tutor quando algo merece atenção</li>
+              </ul>
             </article></Reveal>
             <Reveal delay={120}><article className="ds-credential-card">
               <span className="ds-credential-icon"><Heart size={20} aria-hidden="true" /></span>
-              <h3>Experiência</h3>
-              <p>Tempo de atuação e tipos de animais acompanhados.</p>
-              <p className="ds-placeholder">[A PREENCHER: desde quando atua como pet sitter e quantos pets já acompanhou, se quiser divulgar.]</p>
+              <h3>Espécies que acompanho</h3>
+              <p>Convivência próxima com diferentes espécies, em especial aves.</p>
+              <ul className="ds-credential-list">
+                <li>Cães e gatos</li>
+                <li>Aves, como o meu agapornis Pipo</li>
+                <li>Répteis e pets ornamentais</li>
+              </ul>
             </article></Reveal>
           </div>
           <Reveal>
             <p className="ds-credential-note"><Stethoscope size={18} aria-hidden="true" /> O serviço de pet sitter não substitui consultas, diagnósticos ou procedimentos veterinários. Em caso de necessidade, o tutor é avisado para buscar atendimento profissional.</p>
+          </Reveal>
+        </div>
+      </section>
+
+      <section className="ds-section ds-story" aria-labelledby="titulo-especies">
+        <div className="ds-wrap ds-story-grid">
+          <Reveal>
+            <p className="ds-eyebrow"><span /> Convivência com espécies</p>
+            <h2 id="titulo-especies">Cada espécie, <em>um jeito de cuidar.</em></h2>
+          </Reveal>
+          <Reveal delay={60} className="ds-story-copy">
+            <p>Além dos conhecimentos dos estudos, os animais fazem parte da minha vida pessoal. Tenho uma convivência muito próxima com diferentes espécies, especialmente aves, o que despertou ainda mais meu interesse pelo comportamento animal e pelas particularidades de cada uma.</p>
+            <p>Um exemplo especial é o Pipo, meu agapornis. Convivendo com ele, observo diariamente como as aves têm comportamentos, necessidades e personalidades próprias.</p>
+            <p>Também tenho interesse por cães, gatos, répteis e pets ornamentais: suas características, alimentação, ambiente, comportamento e formas adequadas de manejo. Cada espécie precisa ser compreendida de forma individual — não existe um único jeito de cuidar de todos os animais.</p>
+          </Reveal>
+        </div>
+      </section>
+
+      <section className="ds-section ds-story" aria-labelledby="titulo-nasceu">
+        <div className="ds-wrap ds-story-grid">
+          <Reveal>
+            <p className="ds-eyebrow"><span /> Como nasceu</p>
+            <h2 id="titulo-nasceu">A Diniz Sitter <em>surgiu da paixão.</em></h2>
+          </Reveal>
+          <Reveal delay={60} className="ds-story-copy">
+            <p>Surgiu da vontade de transformar minha paixão e meus conhecimentos em um trabalho. Percebi que muitos tutores precisam de alguém de confiança para cuidar de seus animais quando precisam sair, viajar ou passar longos períodos fora de casa.</p>
+            <p>Assim começou meu serviço de pet sitter, com atendimento domiciliar em Osasco, São Paulo, para cães, gatos, aves e pets ornamentais, respeitando a rotina, os hábitos e as necessidades de cada um. O pet permanece no seu ambiente habitual, sem mudanças desnecessárias na rotina.</p>
+            <p>Os cuidados incluem visitas domiciliares, alimentação, troca de água, higienização do ambiente, passeios e outros combinados com o tutor — sempre respeitando os limites, o comportamento e a individualidade do animal.</p>
           </Reveal>
         </div>
       </section>
@@ -178,6 +218,20 @@ export default function About() {
               </div>
             </Reveal>)}
           </div>
+        </div>
+      </section>
+
+      <section className="ds-section ds-story" aria-labelledby="titulo-futuro">
+        <div className="ds-wrap ds-story-grid">
+          <Reveal>
+            <p className="ds-eyebrow"><span /> Objetivos</p>
+            <h2 id="titulo-futuro">Essa história está <em>apenas começando.</em></h2>
+          </Reveal>
+          <Reveal delay={60} className="ds-story-copy">
+            <p>Estou construindo minha trajetória e sei que tenho muito a aprender. Quero continuar me aperfeiçoando, ganhar novas experiências e ampliar meus conhecimentos sobre saúde, comportamento e bem-estar animal, crescendo na área veterinária.</p>
+            <p>Carinho é importante, mas cuidar de animais também exige responsabilidade, paciência, dedicação, conhecimento e compromisso. Quero que cada tutor se sinta tranquilo ao confiar seu animal aos meus cuidados e que cada pet seja tratado com respeito, atenção e individualidade.</p>
+            <p><b>Seja bem-vindo à Diniz Sitter!</b></p>
+          </Reveal>
         </div>
       </section>
 
