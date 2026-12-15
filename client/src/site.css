@@ -875,5 +875,5 @@ body:has(.rv-lightbox) .ds-consent { display: none; }
 .ds-credential-list li::before { content: ""; position: absolute; left: 2px; top: .55em; width: 8px; height: 8px; border-radius: 50%; background: var(--wine); }
 .ds-story:nth-of-type(even) { background: var(--paper); }
 .ds-story-copy b { color: var(--wine); }
-.ds-story h2 { font-family: Fraunces, 'Fraunces fallback', serif; font-weight: 500; font-size: clamp(30px, 3.4vw, 44px); line-height: 1.1; letter-spacing: -.02em; word-spacing: .04em; margin: 0; color: var(--ink); }
-.ds-story h2 em { color: var(--wine); font-style: italic; }
+.ds-specialties-grid h2, .ds-story h2 { font-family: Fraunces, 'Fraunces fallback', serif; font-weight: 500; font-size: clamp(30px, 3.4vw, 44px); line-height: 1.1; letter-spacing: -.02em; word-spacing: .04em; margin: 0; color: var(--ink); }
+.ds-specialties-grid h2 em, .ds-story h2 em { color: var(--wine); font-style: italic; }
