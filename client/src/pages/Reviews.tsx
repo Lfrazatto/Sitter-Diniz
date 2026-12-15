@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Camera, ChevronLeft, ChevronRight, Heart, Loader2, MessageCircle, PawPrint, Star, X } from "lucide-react";
-import { useSeo } from "@/hooks/useSeo";
+import { SITE_URL, useSeo } from "@/hooks/useSeo";
 import { track } from "@/lib/analytics";
 import SiteHeader from "@/components/site/SiteHeader";
 import SiteFooter from "@/components/site/SiteFooter";
@@ -34,7 +34,7 @@ export default function Reviews() {
       "@context": "https://schema.org",
       "@type": "LocalBusiness",
       name: "Diniz Sitter",
-      url: "https://pet-amor.pages.dev/avaliacoes",
+      url: `${SITE_URL}/avaliacoes`,
       aggregateRating: {
         "@type": "AggregateRating",
         ratingValue: Number(average.toFixed(1)),
@@ -52,7 +52,7 @@ export default function Reviews() {
   }, [reviews]);
 
   useSeo({
-    title: "Avaliações e histórias — Diniz Sitter | Cuidado com cães, gatos e pequenos animais",
+    title: "Avaliações e histórias — Diniz Sitter | Cuidado com cães, gatos, aves e pets ornamentais",
     description: "Histórias de carinho, confiança e cuidado de tutores que confiaram na Diniz Sitter em Osasco e região. Depoimentos e fotos reais, publicados com autorização.",
     path: "/avaliacoes",
     jsonLd,
@@ -235,39 +235,84 @@ function ReviewForm({ nameRef }: { nameRef?: React.RefObject<HTMLInputElement | 
   const [consentContact, setConsentContact] = useState(false);
   const [photo, setPhoto] = useState<{ dataUrl: string; name: string } | null>(null);
   const [photoError, setPhotoError] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [photoUpload, setPhotoUpload] = useState<boolean | null>(null);
   const [status, setStatus] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [sending, setSending] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const petRef = useRef<HTMLInputElement>(null);
+  const messageRef = useRef<HTMLTextAreaElement>(null);
+  const consentRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/reviews")
+      .then((response) => (response.ok ? response.json() : {}))
+      .then((data: { photoUpload?: boolean } | null) => { if (active) setPhotoUpload(Boolean(data?.photoUpload)); })
+      .catch(() => { if (active) setPhotoUpload(false); });
+    return () => { active = false; };
+  }, []);
 
   function choosePhoto(file: File | undefined) {
     setPhotoError("");
     if (!file) { setPhoto(null); return; }
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { setPhotoError("Use uma foto em JPG, PNG ou WebP."); return; }
-    if (file.size > 2 * 1024 * 1024) { setPhotoError("A foto deve ter no máximo 2 MB."); return; }
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { setPhotoError("Formato não aceito. Use JPG, PNG ou WebP."); setPhoto(null); if (fileRef.current) fileRef.current.value = ""; return; }
+    if (file.size > 2 * 1024 * 1024) { setPhotoError("Arquivo grande demais (máx. 2 MB)."); setPhoto(null); if (fileRef.current) fileRef.current.value = ""; return; }
     const reader = new FileReader();
     reader.onload = () => setPhoto({ dataUrl: String(reader.result), name: file.name });
     reader.onerror = () => setPhotoError("Não foi possível ler a foto. Tente outra imagem.");
     reader.readAsDataURL(file);
   }
 
+  function removePhoto() {
+    setPhoto(null); setPhotoError("");
+    if (fileRef.current) fileRef.current.value = "";
+  }
+
+  const update = (key: "name" | "petName" | "message" | "bookingCode", value: string) => {
+    setForm((current) => ({ ...current, [key]: value }));
+    setErrors((current) => { if (!current[key]) return current; const next = { ...current }; delete next[key]; return next; });
+  };
+  const setConsent = (value: boolean) => { setConsentDisplay(value); if (value) setErrors((current) => { const next = { ...current }; delete next.consent; return next; }); };
+
+  function validate() {
+    const next: Record<string, string> = {};
+    if (!form.name.trim()) next.name = "Informe seu nome";
+    if (!form.petName.trim()) next.petName = "Informe o nome do pet";
+    if (!form.message.trim()) next.message = "Escreva seu depoimento";
+    else if (form.message.trim().length < 20) next.message = "Conte um pouco mais: mínimo de 20 caracteres";
+    if (!consentDisplay) next.consent = "Marque a autorização para publicar o depoimento";
+    setErrors(next);
+    return next;
+  }
+
+  const fieldProps = (key: string, id: string) => ({ "aria-invalid": errors[key] ? true : undefined, "aria-describedby": errors[key] ? `${id}-erro` : undefined });
+  const errorText = (key: string, id: string) => errors[key] ? <small className="rv-field-error" id={`${id}-erro`} role="alert">{errors[key]}</small> : null;
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setStatus(null);
-    if (!consentDisplay) { setStatus({ tone: "error", text: "Marque a autorização para publicar o depoimento." }); return; }
-    if (form.message.trim().length < 20) { setStatus({ tone: "error", text: "Conte um pouco mais: mínimo de 20 caracteres." }); return; }
+    const problems = validate();
+    const first = ["name", "petName", "message", "consent"].find((key) => problems[key]);
+    if (first) {
+      setStatus({ tone: "error", text: problems[first] });
+      const target = { name: nameRef?.current, petName: petRef.current, message: messageRef.current, consent: consentRef.current }[first];
+      target?.focus();
+      return;
+    }
     setSending(true);
     try {
       const response = await fetch("/api/reviews", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...form, consentDisplay, consentContact, photo: photo?.dataUrl || null }),
+        body: JSON.stringify({ ...form, consentDisplay, consentContact, photo: photoUpload && photo ? photo.dataUrl : null }),
       });
       const data = await readApiResponse(response);
       if (!response.ok) throw new Error(data.error || "Não foi possível enviar o depoimento.");
       setStatus({ tone: "ok", text: `${data.message}${data.photoWarning ? ` ${data.photoWarning}` : ""}` });
       track("review_submit", { rating: form.rating });
       setForm({ name: "", petName: "", service: catalog[0].title, rating: 5, message: "", bookingCode: "", website: "" });
-      setConsentDisplay(false); setConsentContact(false); setPhoto(null);
+      setConsentDisplay(false); setConsentContact(false); setPhoto(null); setErrors({});
       if (fileRef.current) fileRef.current.value = "";
     } catch (error) {
       setStatus({ tone: "error", text: error instanceof Error ? error.message : "Não foi possível enviar o depoimento." });
@@ -278,27 +323,33 @@ function ReviewForm({ nameRef }: { nameRef?: React.RefObject<HTMLInputElement | 
 
   return <form className="rv-form" onSubmit={submit} noValidate>
     <div className="rv-form-grid">
-      <label>Seu nome<input ref={nameRef} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value.slice(0, 60) })} autoComplete="name" required /></label>
-      <label>Nome do pet<input value={form.petName} onChange={(event) => setForm({ ...form, petName: event.target.value.slice(0, 40) })} required /></label>
+      <label>Seu nome<input ref={nameRef} value={form.name} onChange={(event) => update("name", event.target.value.slice(0, 60))} autoComplete="name" required {...fieldProps("name", "rv-name")} />{errorText("name", "rv-name")}</label>
+      <label>Nome do pet<input ref={petRef} value={form.petName} onChange={(event) => update("petName", event.target.value.slice(0, 40))} required {...fieldProps("petName", "rv-pet")} />{errorText("petName", "rv-pet")}</label>
       <label>Serviço
         <select value={form.service} onChange={(event) => setForm({ ...form, service: event.target.value })}>
           {catalog.map((service) => <option key={service.id} value={service.title}>{service.title}</option>)}
         </select>
       </label>
-      <label>Código da reserva <span className="rv-optional">(opcional)</span><input value={form.bookingCode} onChange={(event) => setForm({ ...form, bookingCode: event.target.value.toUpperCase().slice(0, 12) })} placeholder="DS-AB12" /></label>
+      <label>Código da reserva <span className="rv-optional">(opcional)</span><input value={form.bookingCode} onChange={(event) => update("bookingCode", event.target.value.toUpperCase().slice(0, 12))} placeholder="DS-AB12" /></label>
       <fieldset className="rv-rating">
         <legend>Nota</legend>
         <div>{[1, 2, 3, 4, 5].map((star) => <button key={star} type="button" aria-label={`${star} estrela${star > 1 ? "s" : ""}`} aria-pressed={form.rating === star} onClick={() => setForm({ ...form, rating: star })}>
           <Star size={26} aria-hidden="true" fill={star <= form.rating ? "currentColor" : "none"} className={star <= form.rating ? "is-on" : ""} />
         </button>)}</div>
       </fieldset>
-      <label className="wide">Depoimento<textarea aria-invalid={form.message.length > 0 && form.message.trim().length < 20} value={form.message} onChange={(event) => setForm({ ...form, message: event.target.value.slice(0, 800) })} rows={5} placeholder="Como foi o atendimento? O que seu pet mais gostou?" required /><small>{form.message.length}/800</small></label>
-      <label className="wide rv-upload">Foto <span className="rv-optional">(opcional)</span>
-        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => choosePhoto(event.target.files?.[0])} />
-        {photo && <span className="rv-photo-preview"><img src={photo.dataUrl} alt="Prévia da foto enviada" /><button type="button" onClick={() => { setPhoto(null); if (fileRef.current) fileRef.current.value = ""; }}>Remover</button></span>}
-        {photoError && <small className="rv-error" role="alert">{photoError}</small>}
-      </label>
-      <label className="rv-consent wide"><input type="checkbox" checked={consentDisplay} onChange={(event) => setConsentDisplay(event.target.checked)} /> Autorizo a publicação do meu depoimento (e da foto, se enviada) no site e nas redes da Diniz Sitter.</label>
+      <label className="wide">Depoimento<textarea ref={messageRef} value={form.message} onChange={(event) => update("message", event.target.value.slice(0, 800))} rows={5} placeholder="Como foi o atendimento? O que seu pet mais gostou?" required {...fieldProps("message", "rv-msg")} />{errorText("message", "rv-msg")}<small>{form.message.length}/800</small></label>
+      {photoUpload ? <div className="wide rv-upload-field">
+        <span className="rv-field-title">Foto <span className="rv-optional">(opcional)</span></span>
+        <input ref={fileRef} id="rv-foto" className="rv-file-input" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => choosePhoto(event.target.files?.[0])} aria-describedby={photoError ? "rv-foto-erro" : "rv-foto-ajuda"} />
+        <div className="rv-file-row">
+          <label className="rv-file-button" htmlFor="rv-foto"><Camera size={16} aria-hidden="true" /> Escolher foto</label>
+          <span className="rv-file-name" id="rv-foto-ajuda">{photo ? photo.name : "Nenhuma foto escolhida (JPG, PNG ou WebP, até 2 MB)"}</span>
+          {photo && <button type="button" className="rv-file-remove" onClick={removePhoto}>Remover</button>}
+        </div>
+        {photo && <span className="rv-photo-preview"><img src={photo.dataUrl} alt="Prévia da foto enviada" /></span>}
+        {photoError && <small className="rv-error" id="rv-foto-erro" role="alert">{photoError}</small>}
+      </div> : <p className="wide rv-photo-soon">Foto disponível em breve. Por enquanto, o depoimento pode ser enviado só com o texto.</p>}
+      <label className="rv-consent wide"><input ref={consentRef} type="checkbox" checked={consentDisplay} onChange={(event) => setConsent(event.target.checked)} {...fieldProps("consent", "rv-consent")} /> Autorizo a publicação do meu depoimento (e da foto, se enviada) no site e nas redes da Diniz Sitter.{errorText("consent", "rv-consent")}</label>
       <label className="rv-consent wide"><input type="checkbox" checked={consentContact} onChange={(event) => setConsentContact(event.target.checked)} /> Autorizo que a Mariana entre em contato comigo sobre este atendimento (opcional).</label>
       <label className="rv-honeypot" aria-hidden="true">Não preencha este campo<input tabIndex={-1} autoComplete="off" value={form.website} onChange={(event) => setForm({ ...form, website: event.target.value })} /></label>
     </div>

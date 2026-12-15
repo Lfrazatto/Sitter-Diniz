@@ -2,6 +2,7 @@ import { Instagram, MessageCircle, PawPrint } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { isConsentPanelOpen, resetConsent, subscribeConsentPanel } from "@/lib/analytics";
 import { serviceSlug } from "@/lib/serviceSlugs";
+import { useSiteContent } from "@/lib/siteContent";
 
 const footerServices: Array<[string, string]> = [
   ["viagem", "Visita domiciliar"],
@@ -11,13 +12,15 @@ const footerServices: Array<[string, string]> = [
 ];
 
 export default function SiteFooter() {
+  const content = useSiteContent();
   const consentOpen = useSyncExternalStore(subscribeConsentPanel, isConsentPanelOpen, () => false);
   return <footer className="ds-footer">
     <div className="ds-wrap">
       <div className="ds-footer-grid">
         <div className="ds-footer-brand">
           <img src="/logo-cream.svg" alt="Diniz Sitter" width={190} height={48} loading="lazy" decoding="async" />
-          <p>Cuidado domiciliar para cães, gatos e pequenos animais, com atenção individual e atualizações para o tutor.</p>
+          <p>{content["footer.text"]}</p>
+          <a className="ds-footer-mail" href={`mailto:${content["contact.email"]}`}>{content["contact.email"]}</a>
           <a className="ds-btn ds-btn-light ds-btn-sm" href="/#agendamento">Agendar atendimento</a>
         </div>
         <div>
@@ -43,7 +46,7 @@ export default function SiteFooter() {
         <div>
           <h3>Contato</h3>
           <div className="ds-footer-contact">
-            <a href="https://wa.me/5511933753207" target="_blank" rel="noreferrer"><MessageCircle size={15} aria-hidden="true" /> (11) 93375-3207</a>
+            <a href={`https://wa.me/${content["contact.whatsapp"]}`} target="_blank" rel="noreferrer"><MessageCircle size={15} aria-hidden="true" /> (11) 93375-3207</a>
             <a href="https://www.instagram.com/diniz.sitter" target="_blank" rel="noreferrer"><Instagram size={15} aria-hidden="true" /> @diniz.sitter</a>
             <a href="/#contato"><PawPrint size={15} aria-hidden="true" /> Osasco e região · SP</a>
           </div>

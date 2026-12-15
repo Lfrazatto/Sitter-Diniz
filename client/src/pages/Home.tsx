@@ -4,7 +4,8 @@ import {
   ArrowRight, ArrowUpRight, CalendarDays, Camera, ChevronDown, ClipboardCheck,
   Clock3, Heart, Instagram, MapPin, MessageCircle, PawPrint, ShieldCheck, Stethoscope,
 } from "lucide-react";
-import { useSeo } from "@/hooks/useSeo";
+import { SITE_URL, useSeo } from "@/hooks/useSeo";
+import { brandHtml, useSiteContent } from "@/lib/siteContent";
 import SiteHeader from "@/components/site/SiteHeader";
 import SiteFooter from "@/components/site/SiteFooter";
 import Reveal from "@/components/site/Reveal";
@@ -53,7 +54,7 @@ const processSteps = [
 const featured = ["viagem", "pos", "banho", "passeios"];
 
 const faqs = [
-  ["Quais animais são atendidos?", "Cães, gatos, aves e pequenos animais. Cada atendimento é adaptado à rotina, porte e personalidade do pet."],
+  ["Quais animais são atendidos?", "Cães, gatos, aves e pets ornamentais. Cada atendimento é adaptado à rotina, porte e personalidade do pet."],
   ["Como funciona a visita domiciliar?", "Você escolhe o serviço, a data e quantos horários quiser no mesmo dia. Durante cada visita, seu pet recebe os cuidados combinados e você recebe atualizações."],
   ["Posso agendar mais de um horário no mesmo dia?", "Sim. Na etapa de horário você pode marcar até 6 horários para a mesma data — por exemplo 09:00 e 17:00 — e o valor é calculado por visita."],
   ["Quando minha reserva é confirmada?", "A reserva só é gerada depois que o pagamento integral é conferido pela Mariana. Antes disso o horário fica apenas segurado por 30 minutos."],
@@ -62,15 +63,16 @@ const faqs = [
 ];
 
 export default function Home() {
+  const content = useSiteContent();
   const [location] = useLocation();
   useSeo({
     title: "Diniz Sitter — Pet sitter em Osasco | Visita domiciliar e cuidado em casa",
-    description: "Pet sitter em Osasco e região: visita domiciliar, banho, passeios e cuidados especiais para cães, gatos e pequenos animais. Agende online com Pix ou cartão.",
+    description: "Pet sitter em Osasco e região: visita domiciliar, banho, passeios e cuidados especiais para cães, gatos, aves e pets ornamentais. Agende online com Pix ou cartão.",
     path: "/",
     jsonLd: {
       "@context": "https://schema.org",
       "@type": "FAQPage",
-      "@id": "https://pet-amor.pages.dev/#faq",
+      "@id": `${SITE_URL}/#faq`,
       mainEntity: faqs.map(([question, answer]) => ({
         "@type": "Question",
         name: question,
@@ -102,8 +104,8 @@ export default function Home() {
         <div className="ds-wrap ds-hero-grid">
           <div className="ds-hero-copy">
             <p className="ds-eyebrow"><span /> Pet sitter em Osasco e região</p>
-            <h1>Seu pet cuidado com carinho, <em>mesmo quando você não está por perto.</em></h1>
-            <p className="ds-lead">Cuidado domiciliar para cães, gatos e pequenos animais em Osasco e região.</p>
+            <h1 dangerouslySetInnerHTML={{ __html: brandHtml(content["home.heroTitle"]) }} />
+            <p className="ds-lead">{content["home.heroSubtitle"]}</p>
             <div className="ds-hero-actions ds-hero-actions-home">
               <a className="ds-btn ds-btn-lg" href="#agendamento">Agendar atendimento <ArrowUpRight size={17} aria-hidden="true" /></a>
               <a className="ds-btn ds-btn-ghost ds-btn-lg" href="/servicos">Conheça nossos serviços <ArrowRight size={16} aria-hidden="true" /></a>
@@ -117,8 +119,8 @@ export default function Home() {
           <div className="ds-hero-visual">
             <div className="ds-hero-frame">
               <picture>
-                <source type="image/avif" srcSet="/assets/pets-home-408.avif 408w, /assets/pets-home.avif 612w" sizes="(min-width: 1024px) 560px, 92vw" />
-                <img src="/assets/pets-home.webp" srcSet="/assets/pets-home-408.webp 408w, /assets/pets-home.webp 612w" sizes="(min-width: 1024px) 560px, 92vw" alt="Cão e gato descansando em casa" width={612} height={408} fetchPriority="high" decoding="async" />
+                <source type="image/avif" srcSet="/assets/pets-home-408.avif 408w, /assets/pets-home.avif 612w, /assets/pets-home-1024.avif 1024w, /assets/pets-home-1536.avif 1536w" sizes="(min-width: 1024px) 560px, 92vw" />
+                <img src="/assets/pets-home.webp" srcSet="/assets/pets-home-408.webp 408w, /assets/pets-home.webp 612w, /assets/pets-home-1024.webp 1024w, /assets/pets-home-1536.webp 1536w" sizes="(min-width: 1024px) 560px, 92vw" alt="Cão e gato descansando em casa" width={612} height={408} loading="eager" fetchPriority="high" decoding="async" />
               </picture>
             </div>
             <div className="ds-hero-tag"><MapPin size={14} aria-hidden="true" /> Osasco · SP</div>

@@ -18,6 +18,7 @@ export const AVAILABILITY = {
   weekdayClose: "20:00",
   saturdayStart: "08:00",
   saturdayLastStart: "15:00",
+  saturdayClose: "15:00",
   defaultDurationMinutes: 60,
   ranges: [
     { start: "08:00", end: "11:30" },
@@ -41,7 +42,7 @@ export function weekdayOf(dateISO) {
 export function dayLimitMinutes(dateISO, durationMinutes = AVAILABILITY.defaultDurationMinutes) {
   const duration = Math.max(30, Math.round(Number(durationMinutes) || AVAILABILITY.defaultDurationMinutes));
   const weekday = weekdayOf(dateISO);
-  if (weekday === 6) return toMinutes(AVAILABILITY.saturdayLastStart);
+  if (weekday === 6) return Math.min(toMinutes(AVAILABILITY.saturdayLastStart), toMinutes(AVAILABILITY.saturdayClose) - duration);
   return Math.min(toMinutes(AVAILABILITY.weekdayClose) - duration, toMinutes(AVAILABILITY.weekdayClose) - AVAILABILITY.slotMinutes);
 }
 
@@ -75,7 +76,7 @@ export function availabilityForDate(dateISO, durationMinutes) {
       timezone: AVAILABILITY.timezone,
       closedWeekdays: AVAILABILITY.closedWeekdays,
       weekday: { start: AVAILABILITY.weekdayStart, close: AVAILABILITY.weekdayClose, lastStart: toTime(dayLimitMinutes(dateISO, durationMinutes)) },
-      saturday: { start: AVAILABILITY.saturdayStart, lastStart: AVAILABILITY.saturdayLastStart },
+      saturday: { start: AVAILABILITY.saturdayStart, lastStart: toTime(dayLimitMinutes(dateISO, durationMinutes)) },
       slotMinutes: AVAILABILITY.slotMinutes,
       ranges: AVAILABILITY.ranges,
     },
@@ -90,7 +91,8 @@ export function validateTimes(dateISO, times, durationMinutes) {
   if (!invalid.length) return null;
   const weekday = weekdayOf(dateISO);
   if (weekday === 6) {
-    return `Aos sábados o atendimento começa às 08:00 e o último horário de início é 15:00. Ajuste: ${invalid.join(", ")}.`;
+    const lastStart = toTime(dayLimitMinutes(dateISO, durationMinutes));
+    return `Aos sábados o atendimento começa às 08:00, fecha às 15:00 e o último horário de início é ${lastStart}. Ajuste: ${invalid.join(", ")}.`;
   }
   const lastStart = toTime(dayLimitMinutes(dateISO, durationMinutes));
   return `Atendemos de segunda a sexta, das 08:00 às 20:00, com intervalo das 11:30 às 14:00 e último início às ${lastStart}. Ajuste: ${invalid.join(", ")}.`;

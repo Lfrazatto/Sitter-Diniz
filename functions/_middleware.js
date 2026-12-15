@@ -13,7 +13,7 @@ import { applyRouteHead } from "./api/_routeSeo.js";
 
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' https://www.googletagmanager.com 'sha256-2SdXruISpIfwDKUy3gkGjpp05R4iwYxCnEicYzHhDY='",
+  "script-src 'self' https://www.googletagmanager.com 'sha256-2SdXruISpIfwDKUy3gkGjpp05R4iwYxCnEicYzHhDY=' 'sha256-bhi65/YuE9L0h+CKGely3zXF2/wm3G79ZEaKscQTEzk='",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob: https://www.google-analytics.com",
@@ -89,12 +89,12 @@ export async function onRequest(context) {
     const path = normalize(url.pathname);
     const slug = path.replace(/^\/servicos\//, "");
     if (path.startsWith("/servicos/") && SERVICE_SEO[slug]) {
-      const html = applyServiceHead(await asset.text(), slug);
+      const html = applyServiceHead(await asset.text(), slug, context.env);
       return new Response(method === "HEAD" ? null : html, { status: 200, headers });
     }
     // Rotas públicas (serviços, avaliações, sobre, bairros) já saem com o head certo.
     if (!path.startsWith("/admin") && path !== "/agendar" && path !== "/meus-agendamentos" && path !== "/pagamento/retorno") {
-      const html = applyRouteHead(await asset.text(), path);
+      const html = applyRouteHead(await asset.text(), path, context.env);
       if (html) return new Response(method === "HEAD" ? null : html, { status: 200, headers });
     }
     return new Response(method === "HEAD" ? null : asset.body, { status: 200, headers });

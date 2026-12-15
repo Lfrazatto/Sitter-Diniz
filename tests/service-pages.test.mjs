@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { sitemapXml } from "../scripts/site-files.mjs";
 import { SERVICE_SEO, applyServiceHead, serviceHead } from "../functions/api/_serviceSeo.js";
 
 const root = new URL("..", import.meta.url);
 const content = readFileSync(new URL("client/src/lib/servicesContent.ts", root), "utf8");
-const sitemap = readFileSync(new URL("client/public/sitemap.xml", root), "utf8");
+const sitemap = sitemapXml("https://pet-amor.pages.dev");
 const redirects = readFileSync(new URL("client/public/_redirects", root), "utf8");
 
 const slugs = [...content.matchAll(/slug:\s*"([^"]+)"/g)].map((match) => match[1]);

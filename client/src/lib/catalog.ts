@@ -3,7 +3,7 @@ import { Bath, Bone, Footprints, Heart, House, Sparkles, Stethoscope, Utensils, 
 export type CatalogService = { id: string; title: string; category: string; icon: LucideIcon; text: string };
 
 export const catalog: CatalogService[] = [
-  { id: "viagem", title: "Visita domiciliar", category: "Visita e companhia", icon: House, text: "Alimentação, água, higiene, companhia e fotos do seu pet." },
+  { id: "viagem", title: "Visita domiciliar", category: "Visita e companhia", icon: House, text: "Visita domiciliar para cuidar da rotina do seu pet: carinho, água fresca, passeio e o que foi combinado com você." },
   { id: "pos", title: "Pós-operatório", category: "Saúde e recuperação", icon: Stethoscope, text: "Acompanhamento atento seguindo as orientações do veterinário." },
   { id: "fluido", title: "Fluido terapia", category: "Saúde e recuperação", icon: Bath, text: "Administração de fluido com técnica e calma, conforme orientação veterinária." },
   { id: "banho", title: "Banho simples", category: "Higiene", icon: Bath, text: "Banho simples, com calma e atenção ao jeito de cada pet." },

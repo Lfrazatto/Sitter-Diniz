@@ -1,8 +1,0 @@
-User-agent: *
-Allow: /
-Disallow: /admin
-Disallow: /api/
-Disallow: /pagamento/retorno
-Disallow: /404
-
-Sitemap: https://pet-amor.pages.dev/sitemap.xml

@@ -5,6 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineConfig, type Plugin, type ViteDevServer } from "vite";
 import { publicPlatformScript } from "./server/_core/publicConfig";
+// @ts-expect-error scripts são JavaScript puro
+import { robotsTxt, sitemapXml } from "./scripts/site-files.mjs";
 
 // =============================================================================
 // Manus Debug Collector - Vite Plugin
@@ -168,7 +170,27 @@ function vitePluginPublicPlatformConfig(): Plugin {
   };
 }
 
-const plugins = [vitePluginPublicPlatformConfig(), react(), tailwindcss(), jsxLocPlugin(), vitePluginManusDebugCollector()];
+// Site URL e GA4 vêm do ambiente de build (Cloudflare Pages: VITE_SITE_URL e
+// VITE_GA_ID). Sem VITE_GA_ID, a meta é removida e nada do Google é carregado.
+function vitePluginSiteMeta(): Plugin {
+  const env = (key: string) => String(process.env[key] || "").trim();
+  const siteUrl = (env("VITE_SITE_URL") || "https://pet-amor.pages.dev").replace(/\/$/, "");
+  const gaId = /^G-[A-Z0-9]{4,}$/i.test(env("VITE_GA_ID")) ? env("VITE_GA_ID") : "";
+  return {
+    name: "ds-site-meta",
+    transformIndexHtml(html) {
+      let out = html.split("https://pet-amor.pages.dev").join(siteUrl);
+      out = gaId ? out.replace("%VITE_GA_ID%", gaId) : out.replace(/\s*<meta name="ds-ga-id"[^>]*>/, "");
+      return out;
+    },
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "sitemap.xml", source: sitemapXml(siteUrl) });
+      this.emitFile({ type: "asset", fileName: "robots.txt", source: robotsTxt(siteUrl) });
+    },
+  };
+}
+
+const plugins = [vitePluginSiteMeta(), vitePluginPublicPlatformConfig(), react(), tailwindcss(), jsxLocPlugin(), vitePluginManusDebugCollector()];
 
 export default defineConfig({
   plugins,

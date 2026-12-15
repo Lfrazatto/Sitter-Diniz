@@ -2,10 +2,12 @@ import { clientIp, configuredServices, error, json, now, rateLimit, readJson } f
 import { ensureReviewSchema, publicReview, uploadPhoto, validateReview } from "./_reviews.js";
 
 export async function onRequestGet({ env }) {
-  if (!env.DB) return json({ reviews: [], database: false });
+  // Sem o bucket R2 (binding MEDIA) o formulário esconde o campo de foto.
+  const photoUpload = Boolean(env.MEDIA);
+  if (!env.DB) return json({ reviews: [], photoUpload, database: false });
   await ensureReviewSchema(env);
   const result = await env.DB.prepare("SELECT * FROM reviews WHERE status = 'approved' ORDER BY featured DESC, created_at DESC LIMIT 60").all();
-  return json({ reviews: (result.results || []).map(publicReview), database: true });
+  return json({ reviews: (result.results || []).map(publicReview), photoUpload, database: true });
 }
 
 export async function onRequestPost({ request, env }) {

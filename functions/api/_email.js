@@ -27,7 +27,8 @@ const TUTOR_AUTO = {
   booking_cancelled: "tutor_booking_cancelled",
 };
 
-const SITE_URL = "https://pet-amor.pages.dev";
+import { siteUrl } from "./_site.js";
+let SITE_URL = "https://pet-amor.pages.dev";
 
 export const EMAIL_EVENTS = Object.keys(EVENT_LABELS);
 
@@ -135,7 +136,8 @@ function subjectFor(event, row) {
   return `[${prefix}] Pet Sitter${event === "new_booking" && row.customer_name ? ` — ${row.customer_name}` : ""}`;
 }
 
-function tutorEmail(event, row) {
+function tutorEmail(event, row, env) {
+  if (env) SITE_URL = siteUrl(env);
   const site = SITE_URL;
   const whatsapp = "https://wa.me/5511933753207";
   const title = {
@@ -163,8 +165,8 @@ function tutorEmail(event, row) {
   return { subject, html };
 }
 
-export function buildEmail(event, row) {
-  if (TUTOR_EVENTS.includes(event)) return tutorEmail(event, row);
+export function buildEmail(event, row, env) {
+  if (TUTOR_EVENTS.includes(event)) return tutorEmail(event, row, env);
   const label = EVENT_LABELS[event] || event;
   const cancellation = event === "booking_cancelled" ? `<div style="margin-top:16px;padding:12px;background:#fff1f0;border-radius:8px"><b>Motivo do cancelamento</b><br>${escapeHtml(row.cancellation_reason || "Não informado")}</div>` : "";
   const reminderHours = event === "refund_reminder_72h" ? "72 horas" : event === "refund_reminder_24h" ? "24 horas" : "";
@@ -215,7 +217,7 @@ export async function processEmailEvent(env, eventId) {
   const alwaysAllowed = ["new_booking", "payment_pending", "payment_failed", "booking_cancelled", "tutor_booking_received", "tutor_booking_cancelled"].includes(event.event_type);
   const requiresPaid = ["booking_confirmed", "payment_confirmed", "payment_refunded", "tutor_booking_confirmed"].includes(event.event_type);
   if (!alwaysAllowed && requiresPaid && row.payment_status !== "paid" && !["refunded", "refund_pending"].includes(row.payment_status)) return;
-  const built = buildEmail(event.event_type, row);
+  const built = buildEmail(event.event_type, row, env);
   const attemptedAt = now();
   await env.DB.prepare("UPDATE notification_events SET status = 'sending', attempts = attempts + 1, last_attempt_at = ?1, updated_at = ?1, subject = ?2, recipient = ?3 WHERE id = ?4").bind(attemptedAt, built.subject, recipient, eventId).run();
   try {

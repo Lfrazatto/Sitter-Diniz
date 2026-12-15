@@ -83,6 +83,12 @@ function injectScript(id: string) {
   window.gtag?.("consent", "update", { analytics_storage: "granted", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
 }
 
+/** Carrega fora do caminho crítico da página. */
+function defer(fn: () => void) {
+  const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
+  if (ric) ric(fn, { timeout: 1500 }); else window.setTimeout(fn, 0);
+}
+
 /** Remove os cookies de medição quando o visitante revoga o consentimento. */
 function clearAnalyticsCookies() {
   const host = location.hostname;
@@ -100,7 +106,12 @@ function clearAnalyticsCookies() {
 /** Lê o ID configurado no servidor e ativa o GA apenas com consentimento. */
 export async function initAnalytics() {
   ensureDataLayer();
-  if (measurementId) { if (hasAnalytics()) injectScript(measurementId); return; }
+  if (!measurementId) {
+    // VITE_GA_ID (build) tem prioridade; depois vale o GA_MEASUREMENT_ID do servidor.
+    const buildId = String(window.__DS_GA_ID || "");
+    if (buildId) measurementId = buildId;
+  }
+  if (measurementId) { if (hasAnalytics()) injectScript(measurementId); else warnIfMissing(); return; }
   try {
     const response = await fetch("/api/settings");
     if (!response.ok) return;
@@ -108,9 +119,18 @@ export async function initAnalytics() {
     measurementId = String(data?.analytics?.measurementId || "");
     if (measurementId) localStorage.setItem(SETTINGS_KEY, measurementId);
     if (hasAnalytics()) injectScript(measurementId);
+    else warnIfMissing();
   } catch {
-    /* analytics é opcional: falha silenciosa */
+    warnIfMissing();
   }
+}
+
+let warned = false;
+/** Sem ID configurado: nada é carregado; o aviso aparece só no console. */
+function warnIfMissing() {
+  if (warned || measurementId) return;
+  warned = true;
+  console.warn("[analytics] GA4 desativado: defina VITE_GA_ID (build) ou GA_MEASUREMENT_ID (servidor) para medir visitas.");
 }
 
 export function setConsent(consent: "granted" | "denied") {
@@ -118,8 +138,8 @@ export function setConsent(consent: "granted" | "denied") {
   ensureDataLayer();
   if (consent === "granted") {
     const stored = (() => { try { return localStorage.getItem(SETTINGS_KEY) || ""; } catch { return ""; } })();
-    if (!measurementId && stored) measurementId = stored;
-    if (measurementId) injectScript(measurementId);
+    if (!measurementId) measurementId = String(window.__DS_GA_ID || stored || "");
+    if (measurementId) defer(() => injectScript(measurementId));
     else void initAnalytics();
   } else {
     clearAnalyticsCookies();
@@ -151,6 +171,7 @@ export function trackPageView(path: string) {
 
 declare global {
   interface Window {
+    __DS_GA_ID?: string;
     dataLayer?: unknown[];
     gtag?: (...args: unknown[]) => void;
   }

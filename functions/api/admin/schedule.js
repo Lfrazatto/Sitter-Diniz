@@ -53,7 +53,7 @@ export async function onRequestGet({ request, env }) {
     rules: {
       closedWeekdays: AVAILABILITY.closedWeekdays,
       weekday: { start: AVAILABILITY.weekdayStart, end: AVAILABILITY.weekdayEnd },
-      saturday: { start: AVAILABILITY.saturdayStart, lastStart: AVAILABILITY.saturdayLastStart },
+      saturday: { start: AVAILABILITY.saturdayStart, lastStart: "14:00" },
       hoursText: publicHoursText(),
       weekdaySlots: slotsForDate("2026-12-21").length,
       saturdaySlots: slotsForDate("2026-12-19").length,

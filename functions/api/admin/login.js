@@ -3,7 +3,7 @@ import { adminCookie, auditLog, clearAdminCookie, clearRateLimit, clientIp, crea
 
 const MAX_ATTEMPTS = 5;
 const WINDOW_MS = 15 * 60 * 1000;
-const BLOCK_MS = 60 * 1000;
+const BLOCK_MS = 15 * 60 * 1000;
 
 export async function onRequestGet({ request, env }) {
   return json({ authenticated: await isAdmin(request, env), totp: totpEnabled(env) });
@@ -19,7 +19,8 @@ export async function onRequestPost({ request, env }) {
   if (!perIp.allowed || !global.allowed) {
     const retryAfter = Math.max(perIp.retryAfter || 0, global.retryAfter || 0) || 60;
     await auditLog(env, "login_blocked", null, request);
-    return json({ error: "Muitas tentativas. Aguarde alguns minutos antes de tentar novamente." }, 429, { "retry-after": String(retryAfter) });
+    const minutes = Math.max(1, Math.ceil(retryAfter / 60));
+    return json({ error: `Muitas tentativas. Tente novamente em ${minutes} ${minutes === 1 ? "minuto" : "minutos"}.` }, 429, { "retry-after": String(retryAfter) });
   }
 
   const body = await readJson(request);

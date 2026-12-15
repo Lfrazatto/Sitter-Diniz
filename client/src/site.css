@@ -877,3 +877,33 @@ body:has(.rv-lightbox) .ds-consent { display: none; }
 .ds-story-copy b { color: var(--wine); }
 .ds-specialties-grid h2, .ds-story h2 { font-family: Fraunces, 'Fraunces fallback', serif; font-weight: 500; font-size: clamp(30px, 3.4vw, 44px); line-height: 1.1; letter-spacing: -.02em; word-spacing: .04em; margin: 0; color: var(--ink); }
 .ds-specialties-grid h2 em, .ds-story h2 em { color: var(--wine); font-style: italic; }
+
+/* Sobre a Mariana: destaque da história e lista "O que eu cuido" (padrão dos chips). */
+.ds-story-highlight { margin-top: 22px; padding: 16px 18px; border-left: 3px solid var(--wine); background: var(--cream, #fbf6f1); border-radius: 0 14px 14px 0; font-family: 'Fraunces', serif; font-size: 1.05rem; line-height: 1.5; color: var(--ink, #392b2d); }
+.ds-care-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.ds-care-list li { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 999px; font-size: .95rem; color: var(--muted); }
+.ds-care-list svg { color: var(--wine); flex: none; }
+
+/* Formulário de avaliação: nada passa da tela em 320, 360 e 390 px. */
+.rv-form, .rv-form-grid, .rv-form-grid > * { min-width: 0; }
+.rv-form label { min-width: 0; overflow-wrap: anywhere; }
+.rv-form input:not([type="checkbox"]):not([type="file"]), .rv-form select, .rv-form textarea { width: 100%; max-width: 100%; box-sizing: border-box; }
+.rv-form-grid label.wide, .rv-form-grid > .wide, .rv-form-grid > .rv-upload-field { grid-column: 1 / -1; min-width: 0; }
+.rv-field-error { color: #a34e55 !important; font-size: 12px !important; align-self: flex-start !important; }
+.rv-form [aria-invalid="true"] { border-color: #c0565f !important; box-shadow: 0 0 0 3px rgba(192, 86, 95, .14); }
+.rv-upload-field { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; color: var(--ink); }
+.rv-field-title { font-size: 12.5px; }
+.rv-file-input { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.rv-file-input:focus-visible + .rv-file-row .rv-file-button { outline: 2px solid var(--wine); outline-offset: 2px; }
+.rv-file-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
+.rv-file-button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--wine); border-radius: 10px; color: var(--wine); background: #fff; font-size: 13px; font-weight: 600; cursor: pointer; }
+.rv-file-button:hover { background: #fbefed; }
+.rv-file-name { font-size: 12px; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.rv-file-remove { min-height: 44px; padding: 0 12px; border: 1px solid #e5b6b2; border-radius: 8px; color: #a34e55; background: #fff; font-size: 12.5px; cursor: pointer; }
+.rv-photo-soon { margin: 0; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 12px; font-size: 12.5px; color: var(--muted); }
+
+/* Item 13: alvos de toque do rodapé com pelo menos 44 px de altura. */
+.ds-footer a, .ds-footer .ds-footer-consent { display: inline-flex; align-items: center; min-height: 44px; padding: 4px 0; }
+.ds-footer ul { gap: 2px; }
+.ds-footer-contact { gap: 4px; }
+.ds-footer-bottom { font-size: 11px; }

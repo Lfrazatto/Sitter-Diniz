@@ -36,6 +36,9 @@ test("rotas privadas e desconhecidas não recebem injeção", () => {
 
 test("as páginas listadas têm trilha de navegação", () => {
   for (const path of Object.keys(ROUTE_SEO)) {
-    assert.equal(routeSeo(path).jsonld["@graph"].length, 1);
+    const jsonld = routeSeo(path).jsonld;
+    // A home usa o LocalBusiness; as demais páginas trazem o BreadcrumbList.
+    if (path === "/") assert.equal(jsonld["@type"], "LocalBusiness");
+    else assert.equal(jsonld["@graph"].length, 1);
   }
 });

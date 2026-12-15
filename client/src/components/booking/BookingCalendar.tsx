@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { capitalize, isClosedDate, parseISODate, slotsForDate, toISODate, todayISO } from "@/lib/booking";
 
-type Props = { value: string; min: string; max: string; onChange: (date: string) => void };
+type Props = { value: string; min: string; max: string; duration?: number; onChange: (date: string) => void };
 
 const weekdays = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
-export default function BookingCalendar({ value, min, max, onChange }: Props) {
+export default function BookingCalendar({ value, min, max, duration, onChange }: Props) {
   const initial = parseISODate(value || min);
   const [view, setView] = useState({ year: initial.getFullYear(), month: initial.getMonth() });
 
@@ -56,7 +56,7 @@ export default function BookingCalendar({ value, min, max, onChange }: Props) {
           const saturday = new Date(`${cell.iso}T12:00:00`).getDay() === 6;
           const disabled = closed || cell.iso < min || cell.iso > max;
           const selected = cell.iso === value;
-          const lastSlot = slotsForDate(cell.iso).slice(-1)[0];
+          const lastSlot = slotsForDate(cell.iso, duration).slice(-1)[0];
           const isToday = cell.iso === today;
           const label = new Date(`${cell.iso}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
           return (

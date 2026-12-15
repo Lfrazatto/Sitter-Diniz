@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { sitemapXml } from "../scripts/site-files.mjs";
 
 const data = readFileSync(new URL("../client/src/lib/neighborhoods.ts", import.meta.url), "utf8");
 const middleware = readFileSync(new URL("../functions/_middleware.js", import.meta.url), "utf8");
-const sitemap = readFileSync(new URL("../client/public/sitemap.xml", import.meta.url), "utf8");
+const sitemap = sitemapXml("https://pet-amor.pages.dev");
 
 const slugs = [...data.matchAll(/slug: "([^"]+)"/g)].map((match) => match[1]);
 

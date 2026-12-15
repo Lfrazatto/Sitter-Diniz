@@ -9,7 +9,7 @@
 export const SERVICE_SEO = {
   "visita-domiciliar": {
     title: "Visita domiciliar para pets em Osasco | Diniz Sitter",
-    description: "Visita domiciliar em Osasco: alimentação, água, higiene, companhia e fotos durante a visita. Pet sitter com formação em Auxiliar Veterinária. Agende online.",
+    description: "Visita domiciliar em Osasco: carinho, água fresca, passeio, rotina e fotos durante a visita. Pet sitter com formação em Auxiliar Veterinária. Agende online.",
     name: "Visita domiciliar",
     intro: "A Mariana vai até a sua casa, segue a rotina combinada e envia fotos e recados enquanto você está fora.",
   },
@@ -51,14 +51,17 @@ export const SERVICE_SEO = {
   },
 };
 
-const SITE = "https://pet-amor.pages.dev";
+import { siteUrl } from "./_site.js";
+let SITE = "https://pet-amor.pages.dev";
+function useSite(env) { if (env) SITE = siteUrl(env); return SITE; }
 
 function escapeHtml(value) {
   return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 /** HTML de <head> específico da página de serviço. */
-export function serviceHead(slug) {
+export function serviceHead(slug, env) {
+  useSite(env);
   const data = SERVICE_SEO[slug];
   if (!data) return "";
   const url = `${SITE}/servicos/${slug}`;
@@ -99,20 +102,21 @@ export function serviceHead(slug) {
 }
 
 /** Bloco visível sem JavaScript, para leitores que não executam o app. */
-export function serviceNoscript(slug) {
+export function serviceNoscript(slug, env) {
+  useSite(env);
   const data = SERVICE_SEO[slug];
   if (!data) return "";
   return `<noscript><div style="max-width:720px;margin:0 auto;padding:24px;font-family:system-ui,sans-serif;color:#33272b"><h1>${escapeHtml(data.name)} — Diniz Sitter</h1><p>${escapeHtml(data.intro)}</p><p>${escapeHtml(data.description)}</p><p><a href="/servicos">Ver todos os serviços</a> · <a href="/#agendamento">Agendar</a> · WhatsApp (11) 93375-3207</p></div></noscript>`;
 }
 
 /** Reescreve o index.html para a rota de serviço informada. */
-export function applyServiceHead(html, slug) {
-  const head = serviceHead(slug);
+export function applyServiceHead(html, slug, env) {
+  const head = serviceHead(slug, env);
   if (!head) return html;
   return html
     .replace(/\s*<meta name="description"[^>]*>/g, "")
     .replace(/\s*<link rel="canonical"[^>]*>/g, "")
     .replace(/\s*<meta property="og:(title|description|url)"[^>]*>/g, "")
     .replace(/<title>[\s\S]*?<\/title>/, head)
-    .replace('<div id="root"></div>', `<div id="root"></div>${serviceNoscript(slug)}`);
+    .replace('<div id="root"></div>', `<div id="root"></div>${serviceNoscript(slug, env)}`);
 }

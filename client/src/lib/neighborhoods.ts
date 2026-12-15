@@ -35,11 +35,11 @@ export const neighborhoods: Neighborhood[] = [
     slug: "km-18",
     name: "Km 18",
     metaTitle: "Pet sitter no Km 18, Osasco | Cuidado em casa — Diniz Sitter",
-    metaDescription: "Pet sitter no Km 18: visita domiciliar para cães, gatos e pequenos animais, com alimentação, higiene e atualizações durante a visita. Agende online.",
+    metaDescription: "Pet sitter no Km 18: visita domiciliar para cães, gatos, aves e pets ornamentais, com alimentação, higiene e atualizações durante a visita. Agende online.",
     intro: "No Km 18, entre casas com quintal e ruas mais tranquilas, muitos pets passam boa parte do dia sozinhos. A visita domiciliar garante companhia, alimentação no horário e um olhar atento a qualquer mudança de comportamento.",
     paragraphs: [
       "Cães que ficam no quintal precisam de água fresca, sombra e conferência do portão. Na visita, a Mariana verifica o ambiente, repõe a água, serve a alimentação combinada e registra como o pet estava — tudo o que você veria se estivesse em casa.",
-      "Gatos e pequenos animais também são atendidos: caixa de areia, comedouro, bebedouro e a rotina de cada um. Animais idosos ou em recuperação têm atenção redobrada, seguindo as orientações do veterinário.",
+      "Gatos, aves e pets ornamentais também são atendidos: caixa de areia, comedouro, bebedouro e a rotina de cada um. Animais idosos ou em recuperação têm atenção redobrada, seguindo as orientações do veterinário.",
       "Se o seu pet precisa de medicação em horário fixo, informe nome, dose e forma de administrar na ficha do pet durante o agendamento.",
     ],
     faq: [
@@ -86,7 +86,7 @@ export const neighborhoods: Neighborhood[] = [
     slug: "jardim-dabril",
     name: "Jardim D'Abril",
     metaTitle: "Pet sitter no Jardim D'Abril, Osasco | Visita em casa — Diniz Sitter",
-    metaDescription: "Pet sitter no Jardim D'Abril: visitas para cães, gatos, aves e pequenos animais, com rotina registrada e atualizações para o tutor. Agende online.",
+    metaDescription: "Pet sitter no Jardim D'Abril: visitas para cães, gatos, aves e pets ornamentais, com rotina registrada e atualizações para o tutor. Agende online.",
     intro: "No Jardim D'Abril, casas e ruas residenciais pedem um cuidado que respeite o jeito de cada pet. A visita acontece no ambiente dele, com a rotina que ele já conhece.",
     paragraphs: [
       "Aves e pequenos animais também estão no catálogo: troca de água, alimentação específica e conferência do ambiente. Cada espécie tem uma orientação própria, e isso fica registrado antes do atendimento.",
@@ -94,7 +94,7 @@ export const neighborhoods: Neighborhood[] = [
       "Pets idosos ou em pós-operatório recebem atenção extra: repouso, medicação no horário e observação de sinais como apetite, sede e disposição.",
     ],
     faq: [
-      { question: "Atendem aves e pequenos animais no Jardim D'Abril?", answer: "Sim. Calopsitas, papagaios, coelhos, hamsters, porquinhos-da-índia e jabutis estão entre os animais atendidos." },
+      { question: "Atendem aves e pets ornamentais no Jardim D'Abril?", answer: "Sim. Calopsitas, papagaios, coelhos, hamsters, porquinhos-da-índia e jabutis estão entre os animais atendidos." },
       { question: "Dá para incluir passeio na visita?", answer: "Sim, o passeio pode ser combinado junto com a visita domiciliar no mesmo agendamento." },
       { question: "Como são tratados pets idosos?", answer: "Com rotina mais calma, atenção à mobilidade e observação de qualquer alteração, seguindo as orientações do tutor e do veterinário." },
     ],

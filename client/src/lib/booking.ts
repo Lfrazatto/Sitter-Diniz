@@ -7,7 +7,7 @@ export type SavedBooking = { token: string; code: string; petName: string };
 export type Diagnosis = { title?: string; message?: string; action?: string; code?: string; status?: number };
 
 export const defaultServices: Service[] = [
-  { id: "viagem", title: "Visita domiciliar", category: "Visita e companhia", tag: "Para viagens", price: 49, duration: 60, desc: "Alimentação, água, higiene, companhia e fotos do seu pet." },
+  { id: "viagem", title: "Visita domiciliar", category: "Visita e companhia", tag: "Para viagens", price: 49, duration: 60, desc: "Visita domiciliar para cuidar da rotina do seu pet: carinho, água fresca, passeio e o que foi combinado com você." },
   { id: "pos", title: "Pós-operatório", category: "Saúde e recuperação", tag: "Cuidado especial", price: 54, duration: 60, desc: "Acompanhamento atento seguindo as orientações do veterinário." },
   { id: "fluido", title: "Fluido terapia", category: "Saúde e recuperação", tag: "Atendimento pontual", price: 30, duration: 30, desc: "Administração de fluido com técnica e calma, conforme orientação veterinária." },
   { id: "banho", title: "Banho simples", category: "Higiene", tag: "Higiene", price: 40, duration: 60, desc: "Banho simples, com calma e atenção ao jeito de cada pet." },
@@ -24,7 +24,8 @@ export const maxTimes = 6;
 export const scheduleRules = {
   closedWeekdays: [0],
   weekday: { start: "08:00", end: "20:00" },
-  saturday: { start: "08:00", lastStart: "15:00" },
+  saturday: { start: "08:00", lastStart: "14:00", close: "15:00" },
+  defaultDuration: 60,
   slotMinutes: 30,
   ranges: [
     { start: "08:00", end: "11:30" },
@@ -40,9 +41,10 @@ const timeOf = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart
 export const weekdayOf = (iso: string) => parseISODate(iso).getDay();
 export const isClosedDate = (iso: string) => scheduleRules.closedWeekdays.includes(weekdayOf(iso));
 
-export function slotsForDate(iso: string): string[] {
+export function slotsForDate(iso: string, durationMinutes = scheduleRules.defaultDuration): string[] {
   if (!iso || isClosedDate(iso)) return [];
-  const limit = weekdayOf(iso) === 6 ? minutesOf(scheduleRules.saturday.lastStart) : minutesOf(scheduleRules.weekday.end);
+  // O último início é o fechamento menos a duração: sábado (fecha 15h) com 60 min termina em 14:00.
+  const limit = weekdayOf(iso) === 6 ? minutesOf(scheduleRules.saturday.close) - durationMinutes : minutesOf(scheduleRules.weekday.end) - durationMinutes;
   const slots: string[] = [];
   for (const range of scheduleRules.ranges) {
     const end = Math.min(minutesOf(range.end), limit);
@@ -63,14 +65,15 @@ export function nextOpenDate(iso: string): string {
 
 export type Availability = { date: string; closed: boolean; slots: string[]; bookedTimes: string[]; freeSlots?: number; hoursText?: string };
 
-export async function fetchAvailability(date: string, signal?: AbortSignal): Promise<Availability> {
-  const response = await fetch(`/api/availability?date=${encodeURIComponent(date)}`, { signal });
+export async function fetchAvailability(date: string, duration = 0, signal?: AbortSignal): Promise<Availability> {
+  const extra = duration > 0 ? `&duration=${encodeURIComponent(String(duration))}` : "";
+  const response = await fetch(`/api/availability?date=${encodeURIComponent(date)}${extra}`, { signal });
   const data = await readApiResponse(response);
   if (!response.ok) throw new Error(data.error || "Não foi possível consultar a agenda.");
   return {
     date,
     closed: Boolean(data.closed),
-    slots: Array.isArray(data.slots) ? data.slots : slotsForDate(date),
+    slots: Array.isArray(data.slots) ? data.slots : slotsForDate(date, duration || scheduleRules.defaultDuration),
     bookedTimes: Array.isArray(data.bookedTimes) ? data.bookedTimes : [],
     freeSlots: data.freeSlots,
     hoursText: data.hoursText,

@@ -22,12 +22,12 @@ export const servicesContent: ServiceContent[] = [
     id: "viagem",
     slug: "visita-domiciliar",
     metaTitle: "Visita domiciliar para pets em Osasco | Diniz Sitter",
-    metaDescription: "Visita domiciliar em Osasco: alimentação, água, higiene, companhia e fotos durante a visita. Pet sitter com formação em Auxiliar Veterinária. Agende online.",
+    metaDescription: "Visita domiciliar em Osasco: carinho, água fresca, passeio, rotina e fotos durante a visita. Pet sitter com formação em Auxiliar Veterinária. Agende online.",
     h1: "Visita domiciliar para o seu pet,",
     h1Em: "no conforto da sua casa.",
     intro: "A visita domiciliar é o cuidado clássico do pet sitter: a Mariana vai até a sua casa, segue a rotina combinada e envia atualizações enquanto você está fora — em viagens, no trabalho ou em um compromisso no dia.",
     includes: [
-      "Troca de água e alimentação conforme a rotina do pet",
+      "Troca de água fresca e cuidados da rotina do pet",
       "Limpeza de potes, tapetes, fezes, urina e caixa de areia",
       "Companhia e brincadeiras no ritmo do animal",
       "Fotos, vídeos e recados enviados durante a visita",
@@ -204,7 +204,7 @@ export const servicesContent: ServiceContent[] = [
       { question: "Vocês cuidam de pets acamados?", answer: "Sim, com as orientações do veterinário sobre posicionamento, feridas e alimentação. Informe o quadro clínico completo na ficha do pet." },
       { question: "É possível aplicar injeção?", answer: "Somente quando houver prescrição e autorização expressa do tutor, com o medicamento e o material fornecidos. A via e a dose seguem a receita." },
       { question: "E se for preciso levar ao veterinário?", answer: "A Mariana avisa o tutor imediatamente. Transporte e decisões clínicas são do tutor; o serviço não inclui consulta ou procedimento." },
-      { question: "Atendem aves e pequenos animais?", answer: "Cães, gatos, aves e pequenos animais são atendidos, com rotina adaptada à espécie. Conte os detalhes no primeiro contato." },
+      { question: "Atendem aves e pets ornamentais?", answer: "Cães, gatos, aves e pets ornamentais são atendidos, com rotina adaptada à espécie. Conte os detalhes no primeiro contato." },
     ],
   },
 ];

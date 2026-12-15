@@ -117,10 +117,13 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
     return () => controller.abort();
   }, [form.address.cep]);
 
+  const selectedServices = useMemo(() => services.filter(service => selected.includes(service.id)), [services, selected]);
+  const perVisit = useMemo(() => selectedServices.reduce((sum, service) => sum + service.price, 0), [selectedServices]);
+  const duration = useMemo(() => selectedServices.reduce((sum, service) => sum + service.duration, 0), [selectedServices]);
   useEffect(() => {
     let active = true;
     setSlotsLoading(true);
-    fetchAvailability(date)
+    fetchAvailability(date, duration)
       .then(data => {
         if (!active) return;
         setSlots(data.slots);
@@ -134,18 +137,15 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
       })
       .catch(() => {
         if (!active) return;
-        const fallback = slotsForDate(date);
+        const fallback = slotsForDate(date, duration);
         setSlots(fallback);
         setClosed(fallback.length === 0);
         setBookedTimes([]);
       })
       .finally(() => { if (active) setSlotsLoading(false); });
     return () => { active = false; };
-  }, [date]);
+  }, [date, duration]);
 
-  const selectedServices = useMemo(() => services.filter(service => selected.includes(service.id)), [services, selected]);
-  const perVisit = useMemo(() => selectedServices.reduce((sum, service) => sum + service.price, 0), [selectedServices]);
-  const duration = useMemo(() => selectedServices.reduce((sum, service) => sum + service.duration, 0), [selectedServices]);
   const visits = Math.max(1, times.length);
   const total = perVisit * visits;
 
@@ -221,7 +221,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
 
   const changeDate = (value: string) => {
     setNotice("");
-    if (!slotsForDate(value).length) {
+    if (!slotsForDate(value, duration).length) {
       setNotice("Não atendemos aos domingos. Escolha outra data.");
       return;
     }
@@ -438,7 +438,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
               <small>Atendemos de segunda a sexta, das 8h às 20h (última visita começa às 19h), e aos sábados até as 15h. Domingo é fechado. Marque até 6 visitas no mesmo dia.</small>
             </div>
             <div className="bk-datetime">
-              <BookingCalendar value={date} min={minDate} max={maxDate} onChange={changeDate} />
+              <BookingCalendar value={date} min={minDate} max={maxDate} duration={duration} onChange={changeDate} />
               <TimeSlots value={times} slots={slots} closed={closed} booked={bookedTimes} loading={slotsLoading} onChange={toggleTime} onClear={() => setTimes([])} />
             </div>
             <div className="bk-selection-summary">
