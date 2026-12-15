@@ -273,7 +273,7 @@
 
 @media (max-width: 960px) {
   .bk-layout { display: flex; flex-direction: column; gap: 14px; }
-  .bk-summary { order: -1; position: sticky; top: 84px; z-index: 12; }
+  .bk-summary { order: 2; position: static; margin-top: 14px; }
   .bk-summary.is-open { position: static; }
   .bk-summary-toggle { display: flex; }
   .bk-summary-details { border-top: 1px solid #f4e7e4; max-height: 62vh; overflow-y: auto; }

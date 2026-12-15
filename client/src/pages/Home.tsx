@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import {
-  ArrowRight, ArrowUpRight, CalendarDays, Camera, Cat, ChevronDown, ClipboardCheck,
-  Bird, Clock3, Dog, Heart, Instagram, MapPin, MessageCircle, PawPrint, Rabbit, ShieldCheck,
-  Sparkles, Stethoscope, Turtle, type LucideIcon,
+  ArrowRight, ArrowUpRight, CalendarDays, Camera, ChevronDown, ClipboardCheck,
+  Clock3, Heart, Instagram, MapPin, MessageCircle, PawPrint, ShieldCheck, Stethoscope,
 } from "lucide-react";
 import { useSeo } from "@/hooks/useSeo";
 import BookingWizard from "@/components/booking/BookingWizard";
@@ -12,20 +11,8 @@ import SiteFooter from "@/components/site/SiteFooter";
 import Reveal from "@/components/site/Reveal";
 import CountUp from "@/components/site/CountUp";
 import { catalog, money, type ServicePrice } from "@/lib/catalog";
-import { formatDate, loadSaved, readApiResponse, type Booking, type SavedBooking } from "@/lib/booking";
 
-const species: { label: string; icon: LucideIcon }[] = [
-  { label: "Cães", icon: Dog },
-  { label: "Gatos", icon: Cat },
-  { label: "Calopsitas", icon: Bird },
-  { label: "Papagaios", icon: Bird },
-  { label: "Agapornis", icon: Bird },
-  { label: "Periquitos", icon: Bird },
-  { label: "Coelhos", icon: Rabbit },
-  { label: "Hamsters", icon: PawPrint },
-  { label: "Porquinhos-da-índia", icon: PawPrint },
-  { label: "Jabutis", icon: Turtle },
-];
+
 
 const processSteps = [
   { icon: MessageCircle, title: "Primeiro contato", text: "Você conta quem é o seu pet, a rotina e o que precisa enquanto estiver fora." },
@@ -40,8 +27,10 @@ const differentiators = [
   { icon: PawPrint, title: "Atendimento individualizado", text: "Cada visita é planejada para o jeito, o porte e o ritmo do seu pet." },
   { icon: ShieldCheck, title: "Rotina respeitada", text: "Comida, água, passeios e descanso seguem os hábitos que o animal já conhece." },
   { icon: Camera, title: "Atualizações durante as visitas", text: "Você recebe fotos, vídeos e recados enquanto estiver fora." },
-  { icon: MapPin, title: "Perto de você", text: "Atendimento domiciliar em Osasco e região, de segunda a sábado." },
+  { icon: MapPin, title: "Perto de você", text: "Atendimento domiciliar em Osasco e região, de segunda a sexta e aos sábados." },
 ];
+
+const featured = ["viagem", "pos", "banho", "passeios"];
 
 const faqs = [
   ["Quais animais são atendidos?", "Cães, gatos, aves e pequenos animais. Cada atendimento é adaptado à rotina, porte e personalidade do pet."],
@@ -64,58 +53,10 @@ export default function Home() {
   useSeo({
     title: "Diniz Sitter — Pet sitter em Osasco | Visita domiciliar e cuidado em casa",
     description: "Pet sitter em Osasco e região: visita domiciliar, alimentação, banho, passeios e cuidados especiais para cães, gatos e pequenos animais. Agende online com Pix ou cartão.",
-    path: location === "/meus-agendamentos" ? "/meus-agendamentos" : "/",
+    path: "/",
   });
   const [prices, setPrices] = useState<ServicePrice[]>([]);
   const [openFaq, setOpenFaq] = useState(0);
-  const [lookup, setLookup] = useState({ code: "", phone: "" });
-  const [foundBooking, setFoundBooking] = useState<Booking | null>(null);
-  const [saved, setSaved] = useState<SavedBooking[]>([]);
-  const [savedDetails, setSavedDetails] = useState<Booking[]>([]);
-  const [cancelNotice, setCancelNotice] = useState("");
-
-  useEffect(() => {
-    fetch("/api/settings")
-      .then(response => response.ok ? response.json() : null)
-      .then(data => setPrices(data?.services || []))
-      .catch(() => undefined);
-  }, []);
-
-  useEffect(() => { setSaved(loadSaved()); }, []);
-
-  useEffect(() => {
-    if (location !== "/meus-agendamentos" || !saved.length) return;
-    let active = true;
-    Promise.all(saved.map(async (item) => {
-      try {
-        const response = await fetch(`/api/bookings?token=${encodeURIComponent(item.token)}`);
-        if (!response.ok) return null;
-        const data = await response.json();
-        return data.booking ? { ...data.booking, token: item.token } : null;
-      } catch { return null; }
-    })).then((list) => { if (active) setSavedDetails(list.filter(Boolean) as Booking[]); });
-    return () => { active = false; };
-  }, [location, saved]);
-
-  async function findBooking(event: React.FormEvent) {
-    event.preventDefault(); setCancelNotice(""); setFoundBooking(null);
-    const response = await fetch(`/api/bookings?code=${encodeURIComponent(lookup.code.trim().toUpperCase())}&phone=${encodeURIComponent(lookup.phone)}`);
-    const data = await readApiResponse(response);
-    if (!response.ok) return setCancelNotice(data.error || "Nenhum agendamento encontrado.");
-    setFoundBooking(data.booking);
-  }
-
-  async function cancelBooking(item: Booking) {
-    const payload = item.token ? { token: item.token } : { code: item.code, phone: lookup.phone };
-    const response = await fetch("/api/bookings", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
-    const data = await readApiResponse(response);
-    setCancelNotice(data.error || data.message || "Agendamento atualizado.");
-    if (response.ok) {
-      setFoundBooking(current => current && current.code === item.code ? data.booking : current);
-      setSavedDetails(current => current.map(entry => entry.code === item.code ? data.booking : entry));
-    }
-  }
-
   function selectService(event: React.MouseEvent<HTMLAnchorElement>, id: string) {
     if (location !== "/") return;
     event.preventDefault();
@@ -124,17 +65,6 @@ export default function Home() {
   }
 
   const servicePrice = (id: string) => prices.find(item => item.id === id);
-  const statusLabel = (item: Booking) => item.status === "cancelled" ? "Cancelado" : item.status === "payment_review" ? "Em análise" : item.status === "expired" ? "Expirado" : item.paymentStatus === "paid" ? "Confirmado" : "Aguardando pagamento";
-  const bookingCard = (item: Booking, withCancel = true) => (
-    <div className="lookup-result" key={item.code}>
-      <b>{item.code} · {item.petName}</b>
-      <span>{item.serviceLabel} · {formatDate(item.appointmentDate)} às {(item.appointmentTimes?.length ? item.appointmentTimes : [item.appointmentTime]).join(", ")}</span>
-      <span className={`status ${item.status === "cancelled" ? "pending" : "confirmed"}`}>{statusLabel(item)}</span>
-      {withCancel && item.status === "confirmed" && <button type="button" className="outline-button" onClick={() => cancelBooking(item)}>Cancelar esta reserva</button>}
-      {item.status === "payment_review" && <small>Pagamento recebido; a Mariana vai entrar em contato para ajustar o horário.</small>}
-    </div>
-  );
-
   return <div className="site-shell">
     <a className="skip-link" href="#conteudo">Pular para o conteúdo</a>
     <SiteHeader />
@@ -171,9 +101,9 @@ export default function Home() {
       <section className="ds-metrics" aria-label="Números do atendimento">
         <div className="ds-wrap ds-metrics-grid">
           <div><strong><CountUp value={catalog.length} /></strong><span>serviços para escolher</span></div>
-          <div><strong><CountUp value={species.length} /></strong><span>tipos de pets atendidos</span></div>
-          <div><strong><CountUp value={18} /></strong><span>horários disponíveis por dia</span></div>
-          <div><strong>7h–21h</strong><span>atendimento de segunda a sábado</span></div>
+          <div><strong><CountUp value={10} /></strong><span>tipos de pets atendidos</span></div>
+          <div><strong><CountUp value={19} /></strong><span>horários seg–sex, 8h às 19h</span></div>
+          <div><strong>8h–15h</strong><span>sábado, com último início às 15h</span></div>
         </div>
       </section>
 
@@ -185,11 +115,12 @@ export default function Home() {
                 <p className="ds-eyebrow"><span /> Cuidado sob medida</p>
                 <h2>Serviços para cada <em>rotina.</em></h2>
               </div>
-              <p>Visitas pensadas para manter o bem-estar do seu pet em casa. Os valores abaixo vêm direto do painel da Mariana e são atualizados automaticamente.</p>
+              <p>Quatro dos cuidados mais procurados, com valores que vêm direto do painel da Mariana. O catálogo completo fica disponível no agendamento e na página de serviços.</p>
             </div>
           </Reveal>
           <div className="ds-service-grid">
-            {catalog.map((service, index) => {
+            {featured.map((id, index) => {
+              const service = catalog.find((item) => item.id === id) || catalog[0];
               const current = servicePrice(service.id);
               const Icon = service.icon;
               return <Reveal key={service.id} delay={index * 60}>
@@ -213,28 +144,14 @@ export default function Home() {
           </div>
           <Reveal>
             <div className="ds-service-foot">
-              <p><b>Precisa de algo diferente?</b> Conte a rotina do seu pet e combinamos o melhor formato de atendimento.</p>
+              <p><b>Precisa de algo diferente?</b> Alimentação, higiene, fluido terapia e cuidados especiais também estão disponíveis no agendamento.</p>
               <a className="ds-btn ds-btn-ghost" href="/servicos">Ver todos os serviços <ArrowRight size={16} aria-hidden="true" /></a>
             </div>
           </Reveal>
         </div>
       </section>
 
-      <section className="ds-section ds-species" id="pets">
-        <div className="ds-wrap ds-species-grid">
-          <Reveal className="ds-species-visual">
-            <img src="/assets/pets-atendidos.webp" alt="Cães, gatos, aves e pequenos animais atendidos pela Diniz Sitter" width={1600} height={900} loading="lazy" decoding="async" />
-          </Reveal>
-          <Reveal delay={80} className="ds-species-copy">
-            <p className="ds-eyebrow"><span /> Espécies atendidas</p>
-            <h2>Cada espécie tem <em>seu próprio jeito.</em></h2>
-            <p className="ds-lead-sm">O atendimento respeita a rotina, o espaço e as necessidades de cada animal, com cuidado próximo e comunicação constante com o tutor.</p>
-            <ul className="ds-species-list">
-              {species.map(({ label, icon: Icon }) => <li key={label}><Icon size={16} aria-hidden="true" /> {label}</li>)}
-            </ul>
-          </Reveal>
-        </div>
-      </section>
+
 
       <section className="ds-section ds-process" id="como-funciona">
         <div className="ds-wrap">
@@ -259,6 +176,8 @@ export default function Home() {
           </ol>
         </div>
       </section>
+
+      <BookingWizard />
 
       <section className="ds-section ds-about" id="sobre">
         <div className="ds-wrap ds-about-grid">
@@ -338,22 +257,7 @@ export default function Home() {
         </div>
       </section>
 
-      <BookingWizard onSaved={() => setSaved(loadSaved())} />
 
-      {location === "/meus-agendamentos" && <section className="customer-area section-pad" id="meus-agendamentos">
-        <div><p className="eyebrow">Área do cliente</p><h2>Minhas <em>reservas.</em></h2><p>As reservas feitas neste navegador aparecem automaticamente. Em outro aparelho, informe o código da reserva e o WhatsApp usado no cadastro.</p></div>
-        <div className="customer-card">
-          {savedDetails.length > 0 && <div className="lookup-results"><b>Neste navegador</b>{savedDetails.map(item => bookingCard(item))}</div>}
-          <form onSubmit={findBooking} className="form-grid">
-            <label>Código da reserva<input value={lookup.code} onChange={e => setLookup({ ...lookup, code: e.target.value.toUpperCase() })} placeholder="DS-AB12" maxLength={12} required /></label>
-            <label>WhatsApp usado no cadastro<input type="tel" value={lookup.phone} onChange={e => setLookup({ ...lookup, phone: e.target.value })} placeholder="(11) 99999-9999" autoComplete="tel" required /></label>
-            <button className="button full wide" type="submit">Consultar reserva <span aria-hidden="true">→</span></button>
-          </form>
-          {foundBooking && <div className="lookup-results"><b>Reserva encontrada</b>{bookingCard(foundBooking)}</div>}
-          {cancelNotice && <p className="inline-notice" role="status">{cancelNotice}</p>}
-          <p className="lookup-note">Por segurança, a consulta mostra apenas o essencial: pet, serviço, data, horário, valor e situação. O endereço completo fica visível só para a administração.</p>
-        </div>
-      </section>}
 
       <section className="ds-section ds-faq" id="duvidas">
         <div className="ds-wrap ds-faq-grid">
