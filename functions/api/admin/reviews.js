@@ -34,7 +34,7 @@ export async function onRequestPatch({ request, env }) {
   const at = now();
 
   if (type === "review") {
-    if (!id || !["approve", "reject", "hide", "delete", "pending"].includes(action)) return error("Ação inválida.");
+    if (!id || !["approve", "reject", "hide", "delete", "pending", "feature", "unfeature", "update"].includes(action)) return error("Ação inválida.");
     const row = await env.DB.prepare("SELECT * FROM reviews WHERE id = ?1 LIMIT 1").bind(id).first();
     if (!row) return error("Avaliação não encontrada.", 404);
     if (action === "delete") {
@@ -43,6 +43,32 @@ export async function onRequestPatch({ request, env }) {
       await env.DB.prepare("INSERT INTO admin_audit (id, action, booking_code, created_at) VALUES (?1, 'delete_review', ?2, ?3)").bind(crypto.randomUUID(), row.booking_code || null, at).run();
       return json({ deleted: true, id });
     }
+    if (action === "feature" || action === "unfeature") {
+      const featured = action === "feature" ? 1 : 0;
+      await env.DB.prepare("UPDATE reviews SET featured = ?1 WHERE id = ?2").bind(featured, id).run();
+      await env.DB.prepare("INSERT INTO admin_audit (id, action, booking_code, created_at) VALUES (?1, ?2, ?3, ?4)")
+        .bind(crypto.randomUUID(), `review_${action}`, row.booking_code || null, at)
+        .run();
+      return json({ ok: true, id, featured: Boolean(featured) });
+    }
+
+    if (action === "update") {
+      const message = String(body?.message ?? row.message).trim().slice(0, 800);
+      const name = String(body?.name ?? row.customer_name).trim().slice(0, 60);
+      const petName = String(body?.petName ?? row.pet_name).trim().slice(0, 40);
+      const rating = Math.round(Number(body?.rating ?? row.rating));
+      if (message.length < 20) return error("O depoimento precisa de pelo menos 20 caracteres.");
+      if (!name || !petName) return error("Informe o nome do tutor e do pet.");
+      if (!Number.isFinite(rating) || rating < 1 || rating > 5) return error("A nota deve ficar entre 1 e 5.");
+      await env.DB.prepare("UPDATE reviews SET customer_name = ?1, pet_name = ?2, rating = ?3, message = ?4, moderated_at = ?5 WHERE id = ?6")
+        .bind(name, petName, rating, message, at, id)
+        .run();
+      await env.DB.prepare("INSERT INTO admin_audit (id, action, booking_code, created_at) VALUES (?1, 'review_update', ?2, ?3)")
+        .bind(crypto.randomUUID(), row.booking_code || null, at)
+        .run();
+      return json({ ok: true, id });
+    }
+
     const status = { approve: "approved", reject: "rejected", hide: "hidden", pending: "pending" }[action];
     const note = String(body?.note || "").trim().slice(0, 300) || null;
     await env.DB.prepare("UPDATE reviews SET status = ?1, moderation_note = ?2, moderated_at = ?3 WHERE id = ?4").bind(status, note, at, id).run();

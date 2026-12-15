@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { Camera, Check, EyeOff, Loader2, Plus, RefreshCw, Star, Trash2, X } from "lucide-react";
+import { Camera, Check, EyeOff, Loader2, Pencil, Plus, RefreshCw, Sparkles, Star, Trash2, X } from "lucide-react";
 
 type Review = {
   id: string; name: string; petName: string; service: string; rating: number; message: string;
   photoUrl: string | null; createdAt: string; bookingCode: string | null; status: string;
-  consentDisplay: boolean; consentContact: boolean; moderationNote: string | null;
+  consentDisplay: boolean; consentContact: boolean; moderationNote: string | null; featured: boolean;
 };
 type Photo = { id: string; title: string; caption: string; imageUrl: string; alt: string; sortOrder: number };
 type Payload = { reviews: Review[]; gallery: Photo[]; stats: Record<string, number>; storage: boolean; error?: string };
@@ -42,16 +42,30 @@ export default function ReviewsAdmin() {
 
   useEffect(() => { load(filter); }, [filter, load]);
 
-  async function act(review: Review, action: string) {
+  function editReview(review: Review) {
+    const message = window.prompt("Editar o texto do depoimento (mantenha o sentido original):", review.message);
+    if (message === null) return;
+    const ratingText = window.prompt("Nota de 1 a 5 (deixe como está se não quiser mudar):", String(review.rating));
+    if (ratingText === null) return;
+    const rating = Number(ratingText);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) { setMessage("A nota precisa ser um número inteiro de 1 a 5."); return; }
+    void act(review, "update", { message, rating });
+  }
+
+  async function act(review: Review, action: string, extra: Record<string, unknown> = {}) {
     if (action === "delete" && !window.confirm(`Excluir definitivamente o depoimento de ${review.name} (${review.petName})? Esta ação não pode ser desfeita.`)) return;
     const note = action === "reject" ? window.prompt("Motivo da rejeição (opcional, visível só no painel):", review.moderationNote || "") || "" : "";
     setWorking(review.id);
     setMessage("");
     try {
-      const response = await fetch("/api/admin/reviews", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "review", action, id: review.id, note }) });
+      const response = await fetch("/api/admin/reviews", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "review", action, id: review.id, note, ...extra }) });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Não foi possível atualizar.");
-      setMessage(action === "delete" ? "Depoimento excluído." : `Depoimento ${action === "approve" ? "aprovado e publicado" : action === "reject" ? "rejeitado" : action === "hide" ? "despublicado" : "devolvido para pendentes"}.`);
+      setMessage(action === "delete" ? "Depoimento excluído."
+        : action === "feature" ? "Depoimento destacado no topo da página."
+        : action === "unfeature" ? "Destaque removido."
+        : action === "update" ? "Depoimento atualizado."
+        : `Depoimento ${action === "approve" ? "aprovado e publicado" : action === "reject" ? "rejeitado" : action === "hide" ? "despublicado" : "devolvido para pendentes"}.`);
       await load();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Não foi possível atualizar.");
@@ -108,7 +122,7 @@ export default function ReviewsAdmin() {
       : <div className="admin-bookings-list">
         {reviews.map((review) => <article className="admin-booking" key={review.id}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <span className="booking-code">{review.bookingCode || "sem código"} · {new Date(review.createdAt).toLocaleDateString("pt-BR")}</span>
+            <span className="booking-code">{review.bookingCode || "sem código"} · {new Date(review.createdAt).toLocaleDateString("pt-BR")}{review.featured ? " · ★ destaque" : ""}</span>
             <h3>{review.petName} <span style={{ fontSize: 13, color: "#c98b2f" }}>{"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</span></h3>
             <p>{review.name} · {review.service}</p>
             <p style={{ whiteSpace: "pre-line", color: "#4a3536" }}>{review.message}</p>
@@ -125,6 +139,8 @@ export default function ReviewsAdmin() {
               {review.status === "pending" && <button className="outline-button" type="button" disabled={working === review.id} onClick={() => act(review, "reject")}><X size={14} /> Rejeitar</button>}
               {review.status === "approved" && <button className="outline-button" type="button" disabled={working === review.id} onClick={() => act(review, "hide")}><EyeOff size={14} /> Despublicar</button>}
               {review.status !== "pending" && review.status !== "approved" && <button className="outline-button" type="button" disabled={working === review.id} onClick={() => act(review, "pending")}>Reabrir</button>}
+              <button className="outline-button" type="button" disabled={working === review.id} onClick={() => editReview(review)}><Pencil size={14} /> Editar</button>
+              <button className="outline-button" type="button" disabled={working === review.id} onClick={() => act(review, review.featured ? "unfeature" : "feature")}><Sparkles size={14} /> {review.featured ? "Remover destaque" : "Destacar"}</button>
               <button className="danger-button" type="button" disabled={working === review.id} onClick={() => act(review, "delete")}><Trash2 size={14} /> Excluir</button>
             </div>
           </div>

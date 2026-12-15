@@ -149,6 +149,7 @@ CREATE TABLE IF NOT EXISTS reviews (
   consent_contact INTEGER NOT NULL DEFAULT 0,
   source TEXT NOT NULL DEFAULT 'site',
   moderation_note TEXT,
+  featured INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   moderated_at TEXT
 );

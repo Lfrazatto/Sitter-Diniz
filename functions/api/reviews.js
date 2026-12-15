@@ -4,7 +4,7 @@ import { ensureReviewSchema, publicReview, uploadPhoto, validateReview } from ".
 export async function onRequestGet({ env }) {
   if (!env.DB) return json({ reviews: [], database: false });
   await ensureReviewSchema(env);
-  const result = await env.DB.prepare("SELECT * FROM reviews WHERE status = 'approved' ORDER BY created_at DESC LIMIT 60").all();
+  const result = await env.DB.prepare("SELECT * FROM reviews WHERE status = 'approved' ORDER BY featured DESC, created_at DESC LIMIT 60").all();
   return json({ reviews: (result.results || []).map(publicReview), database: true });
 }
 

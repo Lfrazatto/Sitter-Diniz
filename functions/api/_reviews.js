@@ -43,6 +43,12 @@ export async function ensureReviewSchema(env) {
     )`),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_gallery_active ON gallery(active, sort_order)"),
   ]);
+  // Coluna de destaque criada no runtime para bancos que já existiam.
+  try {
+    await env.DB.prepare("ALTER TABLE reviews ADD COLUMN featured INTEGER NOT NULL DEFAULT 0").run();
+  } catch {
+    /* coluna já existe */
+  }
   schemaReady.add(env.DB);
 }
 
@@ -57,6 +63,7 @@ export function publicReview(row) {
     rating: Number(row.rating),
     message: row.message,
     photoUrl: row.photo_url || null,
+    featured: Boolean(row.featured),
     createdAt: row.created_at,
   };
 }
