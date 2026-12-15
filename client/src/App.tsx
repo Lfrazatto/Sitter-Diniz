@@ -1,17 +1,22 @@
+import { lazy, Suspense } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
-import Admin from "./pages/Admin";
-import Services from "./pages/Services";
-import PaymentReturn from "./pages/PaymentReturn";
-import NotFound from "./pages/NotFound";
-import { Privacy, Terms } from "./pages/Legal";
+
+// Rotas secundárias carregam sob demanda para manter a página inicial leve.
+const Admin = lazy(() => import("./pages/Admin"));
+const Services = lazy(() => import("./pages/Services"));
+const PaymentReturn = lazy(() => import("./pages/PaymentReturn"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const Privacy = lazy(() => import("./pages/Legal").then(module => ({ default: module.Privacy })));
+const Terms = lazy(() => import("./pages/Legal").then(module => ({ default: module.Terms })));
 
 function Router() {
   return (
+    <Suspense fallback={<div className="ds-route-loading" role="status" aria-live="polite">Carregando...</div>}>
     <Switch>
       <Route path="/" component={Home} />
       <Route path="/agendar" component={Home} />
@@ -24,6 +29,7 @@ function Router() {
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />
     </Switch>
+    </Suspense>
   );
 }
 

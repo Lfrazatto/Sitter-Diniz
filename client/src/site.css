@@ -394,3 +394,5 @@ body { background: var(--cream); color: var(--ink); }
 
 /* Âncoras não ficam escondidas sob o cabeçalho fixo. */
 main [id], section[id] { scroll-margin-top: 92px; }
+
+.ds-route-loading { min-height: 60vh; display: grid; place-items: center; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); background: var(--cream); }
