@@ -31,12 +31,6 @@ export const SERVICE_SEO = {
     name: "Banho simples",
     intro: "Banho no ambiente conhecido, com água na temperatura certa e pausas sempre que o animal precisa.",
   },
-  "alimentacao-e-hidratacao": {
-    title: "Alimentação e hidratação de pets em Osasco | Diniz Sitter",
-    description: "Visita para alimentação e hidratação: comida na medida, água fresca, potes higienizados e petiscos autorizados. Agende em Osasco e região.",
-    name: "Alimentação e hidratação",
-    intro: "Refeição no horário, quantidade certa, água fresca e registro de tudo o que foi servido.",
-  },
   "higiene-e-limpeza": {
     title: "Higiene e limpeza do ambiente do pet em Osasco | Diniz Sitter",
     description: "Limpeza de caixa de areia, tapetes, fezes e urina durante a visita domiciliar em Osasco. Ambiente limpo e seguro para o seu pet.",

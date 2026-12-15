@@ -81,7 +81,7 @@ export default function SundayCleanup() {
         <div>
           <h3><CalendarOff size={17} aria-hidden="true" /> Domingos fechados</h3>
           <p>
-            {data?.rules?.hoursText || "Segunda a sexta, das 8h às 19h · Sábado, das 8h às 15h · Domingo fechado"}
+            {data?.rules?.hoursText || "Segunda a sexta, das 8h às 20h · Sábado, das 8h às 15h · Domingo fechado"}
           </p>
         </div>
         <button className="outline-button" type="button" onClick={load} disabled={loading}>

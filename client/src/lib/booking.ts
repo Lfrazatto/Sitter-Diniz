@@ -11,7 +11,6 @@ export const defaultServices: Service[] = [
   { id: "pos", title: "Pós-operatório", category: "Saúde e recuperação", tag: "Cuidado especial", price: 54, duration: 60, desc: "Acompanhamento atento seguindo as orientações do veterinário." },
   { id: "fluido", title: "Fluido terapia", category: "Saúde e recuperação", tag: "Atendimento pontual", price: 30, duration: 30, desc: "Administração de fluido com técnica e calma, conforme orientação veterinária." },
   { id: "banho", title: "Banho simples", category: "Higiene", tag: "Higiene", price: 40, duration: 60, desc: "Banho simples, com calma e atenção ao jeito de cada pet." },
-  { id: "alimentacao", title: "Alimentação e hidratação", category: "Rotina e bem-estar", tag: "Rotina essencial", price: 40, duration: 60, desc: "Comida conforme a rotina, água fresca, potes higienizados e petiscos autorizados." },
   { id: "higiene", title: "Higiene e limpeza", category: "Rotina e bem-estar", tag: "Ambiente cuidado", price: 40, duration: 60, desc: "Limpeza do ambiente, tapetes, fezes, urina e caixas de areia." },
   { id: "passeios", title: "Passeios e atividades", category: "Atividades", tag: "Movimento", price: 35, duration: 60, desc: "Passeios combinados, exercícios e atividades adequadas ao seu pet." },
   { id: "especiais", title: "Cuidados especiais", category: "Cuidados especiais", tag: "Atenção individual", price: 45, duration: 60, desc: "Medicamentos orientados, idosos e observação de mudanças de saúde ou comportamento." },
@@ -24,16 +23,16 @@ export const maxTimes = 6;
 /** Espelho das regras de functions/api/_availability.js (fonte da verdade no servidor). */
 export const scheduleRules = {
   closedWeekdays: [0],
-  weekday: { start: "08:00", end: "19:00" },
+  weekday: { start: "08:00", end: "20:00" },
   saturday: { start: "08:00", lastStart: "15:00" },
   slotMinutes: 30,
   ranges: [
     { start: "08:00", end: "11:30" },
-    { start: "14:00", end: "19:00" },
+    { start: "14:00", end: "20:00" },
   ],
 };
-export const hoursShort = "Seg a sex, 8h às 19h · Sábado, 8h às 15h";
-export const hoursFull = "Segunda a sexta, das 8h às 19h · Sábado, das 8h às 15h · Domingo fechado";
+export const hoursShort = "Seg a sex, 8h às 20h · Sábado, 8h às 15h";
+export const hoursFull = "Segunda a sexta, das 8h às 20h · Sábado, das 8h às 15h · Domingo fechado";
 
 const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 const timeOf = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;

@@ -2,7 +2,6 @@ import { Bath, Bone, Droplets, HeartPulse, Home, PawPrint, Sparkles, Sun, type L
 
 export const serviceIcons: Record<string, LucideIcon> = {
   viagem: Home,
-  alimentacao: Bone,
   higiene: Bath,
   passeios: Sun,
   banho: Droplets,

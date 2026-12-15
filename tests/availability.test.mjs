@@ -22,7 +22,7 @@ test("domingo é identificado e fechado", () => {
   assert.deepEqual(day.slots, []);
 });
 
-test("segunda a sexta começa às 08:00 e termina às 19:00", () => {
+test("segunda a sexta começa às 08:00 e a última visita começa às 19:00", () => {
   const slots = slotsForDate(MONDAY);
   assert.equal(slots[0], "08:00");
   assert.equal(slots.at(-1), "19:00");
@@ -33,6 +33,9 @@ test("segunda a sexta começa às 08:00 e termina às 19:00", () => {
   assert.ok(!slots.includes("12:00"));
   assert.ok(slots.includes("14:00"));
   assert.equal(slots.length, 19);
+  // Fechamento às 20:00: com visita de 60 min o último início é 19:00; com 30 min, 19:30.
+  assert.ok(!slotsForDate(MONDAY, 60).includes("19:30"));
+  assert.ok(slotsForDate(MONDAY, 30).includes("19:30"));
 });
 
 test("sábado tem último início às 15:00", () => {
@@ -50,6 +53,7 @@ test("validação rejeita domingo, horários fora da faixa e sábado após 15:00
   assert.match(validateTimes(MONDAY, ["07:00"]), /08:00/);
   assert.match(validateTimes(MONDAY, ["19:30"]), /19:00/);
   assert.match(validateTimes(MONDAY, ["12:30"]), /11:30/);
+  assert.match(validateTimes(MONDAY, ["19:30"]), /19:00/);
   assert.match(validateTimes(SATURDAY, ["15:30"]), /15:00/);
   assert.equal(validateTimes(MONDAY, ["08:00", "11:30", "14:00", "19:00"]), null);
   assert.equal(validateTimes(SATURDAY, ["08:00", "15:00"]), null);
@@ -59,7 +63,8 @@ test("regras públicas refletem o funcionamento aprovado", () => {
   const { rules } = availabilityForDate(MONDAY);
   assert.deepEqual(rules.closedWeekdays, [0]);
   assert.equal(rules.weekday.start, "08:00");
-  assert.equal(rules.weekday.end, "19:00");
+  assert.equal(rules.weekday.close, "20:00");
+  assert.equal(rules.weekday.lastStart, "19:00");
   assert.equal(rules.saturday.lastStart, "15:00");
   assert.equal(rules.slotMinutes, 30);
 });

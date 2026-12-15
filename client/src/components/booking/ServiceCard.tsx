@@ -7,7 +7,6 @@ const icons: Record<string, LucideIcon> = {
   pos: Stethoscope,
   fluido: Droplets,
   banho: Bath,
-  alimentacao: Utensils,
   higiene: Sparkles,
   passeios: Footprints,
   especiais: HeartPulse,

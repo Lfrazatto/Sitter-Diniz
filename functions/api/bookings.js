@@ -130,7 +130,8 @@ export async function onRequestPost({ request, env, ctx }) {
   const firstSlot = new Date(`${date}T${times[0]}:00-03:00`);
   if (Number.isNaN(firstSlot.getTime()) || firstSlot.getTime() < Date.now() - 5 * 60 * 1000) return error("Escolha uma data e horário futuros.");
   if (firstSlot.getTime() > Date.now() + 120 * 86400000) return error("A agenda aceita reservas para até 120 dias à frente.");
-  const scheduleError = validateTimes(date, times);
+  const visitDuration = Math.max(...selected.map((service) => Number(service.duration) || 60));
+  const scheduleError = validateTimes(date, times, visitDuration);
   if (scheduleError) return json({ error: scheduleError, code: "outside_hours" }, 400);
 
   const perVisitCents = selected.reduce((sum, service) => sum + service.priceCents, 0);

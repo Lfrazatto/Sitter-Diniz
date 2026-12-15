@@ -12,7 +12,6 @@ export const fallbackPrices: ServicePrice[] = [
   { id: "pos", priceCents: 5400, duration: 60 },
   { id: "fluido", priceCents: 3000, duration: 60 },
   { id: "banho", priceCents: 4000, duration: 60 },
-  { id: "alimentacao", priceCents: 4000, duration: 60 },
   { id: "higiene", priceCents: 4000, duration: 60 },
   { id: "passeios", priceCents: 3500, duration: 60 },
   { id: "especiais", priceCents: 4500, duration: 60 },

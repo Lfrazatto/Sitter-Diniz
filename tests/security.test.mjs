@@ -159,7 +159,7 @@ test("reserva em horário ocupado responde 409 com o horário em conflito", asyn
 test("horário fora do expediente e data muito distante são recusados", async () => {
   const late = await book({ times: ["23:00"] });
   assert.equal(late.response.status, 400);
-  assert.match(late.data.error, /08:00 às 19:00/);
+  assert.match(late.data.error, /08:00 às 20:00/);
   const far = await book({ date: new Date(Date.now() + 200 * 86400000).toISOString().slice(0, 10) });
   assert.equal(far.response.status, 400);
   assert.match(far.data.error, /120 dias/);

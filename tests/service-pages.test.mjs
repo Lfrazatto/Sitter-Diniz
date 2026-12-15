@@ -11,7 +11,7 @@ const redirects = readFileSync(new URL("client/public/_redirects", root), "utf8"
 const slugs = [...content.matchAll(/slug:\s*"([^"]+)"/g)].map((match) => match[1]);
 
 test("cada serviço tem uma página individual", () => {
-  assert.equal(slugs.length, 8);
+  assert.equal(slugs.length, 7);
   assert.equal(new Set(slugs).size, slugs.length);
 });
 

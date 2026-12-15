@@ -75,7 +75,7 @@ export default function BookingCalendar({ value, min, max, onChange }: Props) {
           );
         })}
       </div>
-      <p className="bk-cal-hint">Atendemos de segunda a sexta, das 8h às 19h, e aos sábados até as 15h. Domingo é fechado. Escolha uma data a partir de amanhã, em até 120 dias.</p>
+      <p className="bk-cal-hint">Atendemos de segunda a sexta, das 8h às 20h (última visita começa às 19h), e aos sábados até as 15h. Domingo é fechado. Escolha uma data a partir de amanhã, em até 120 dias.</p>
     </div>
   );
 }

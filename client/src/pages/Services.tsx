@@ -19,7 +19,7 @@ const facts = [
 export default function Services() {
   useSeo({
     title: "Serviços — Diniz Sitter | Pet sitter em Osasco e região",
-    description: "Visita domiciliar, alimentação, higiene, banho, passeios, pós-operatório e cuidados especiais. Confira os valores atualizados e agende com Pix ou cartão.",
+    description: "Visita domiciliar, higiene, banho, passeios, pós-operatório e cuidados especiais. Confira os valores atualizados e agende com Pix ou cartão.",
     path: "/servicos",
   });
   const prices = useServicePrices();

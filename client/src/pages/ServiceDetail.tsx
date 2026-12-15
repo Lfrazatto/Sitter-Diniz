@@ -111,7 +111,7 @@ export default function ServiceDetail() {
               <span className="ds-service-duration"><Clock3 size={14} aria-hidden="true" /> {price ? `${price.duration} min por visita` : "duração no agendamento"}</span>
               <p>O valor é recalculado no servidor no momento da cobrança. Pagamento por Pix ou cartão em até 12x no checkout da InfinitePay.</p>
               <a className="ds-btn" href={`/?service=${service.id}#agendamento`}>Escolher data e horário <ArrowRight size={15} aria-hidden="true" /></a>
-              <small>Horários: seg–sex 8h às 19h · sábado até 15h · domingo fechado</small>
+              <small>Horários: seg–sex 8h às 20h (último início 19h) · sábado até 15h · domingo fechado</small>
             </aside>
           </div>
         </div>

@@ -127,33 +127,6 @@ export const servicesContent: ServiceContent[] = [
     ],
   },
   {
-    id: "alimentacao",
-    slug: "alimentacao-e-hidratacao",
-    metaTitle: "Alimentação e hidratação de pets em Osasco | Diniz Sitter",
-    metaDescription: "Visita para alimentação e hidratação: comida na medida, água fresca, potes higienizados e petiscos autorizados. Agende em Osasco e região.",
-    h1: "Comida na medida,",
-    h1Em: "água sempre fresca.",
-    intro: "A alimentação é uma das partes mais importantes da rotina de um pet — e uma das que mais mudam quando o tutor viaja. A visita garante a refeição no horário, a quantidade certa e o registro de tudo o que foi servido.",
-    includes: [
-      "Refeições na quantidade e no horário combinados",
-      "Troca de água e higienização dos potes",
-      "Petiscos somente se autorizados pelo tutor",
-      "Registro do que foi servido e do apetite do pet",
-      "Observação de vômito, diarreia ou recusa alimentar",
-    ],
-    ideal: [
-      "Pets com dieta específica ou ração medicamentosa",
-      "Filhotes e idosos com refeições fracionadas",
-      "Tutores ausentes por algumas horas ou vários dias",
-    ],
-    faq: [
-      { question: "Vocês administram medicamento junto da comida?", answer: "Sim, quando o veterinário autoriza e o medicamento é oral. A prescrição fica registrada na ficha do pet." },
-      { question: "E se o pet não quiser comer?", answer: "A recusa é registrada e comunicada ao tutor no mesmo dia, com orientação para observar ou procurar o veterinário." },
-      { question: "Posso deixar a comida separada por refeição?", answer: "Sim, é a forma mais segura. Deixe porções identificadas e as instruções escritas na ficha do agendamento." },
-      { question: "O serviço inclui passeio?", answer: "Não. Alimentação e hidratação são um serviço específico; o passeio pode ser adicionado como outro serviço na mesma reserva." },
-    ],
-  },
-  {
     id: "higiene",
     slug: "higiene-e-limpeza",
     metaTitle: "Higiene e limpeza do ambiente do pet em Osasco | Diniz Sitter",

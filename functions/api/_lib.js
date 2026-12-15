@@ -1,6 +1,10 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+// Serviços arquivados continuam no mapa para que reservas antigas sigam legíveis,
+// mas não aparecem para novos agendamentos.
+export const ARCHIVED_SERVICES = new Set(["alimentacao"]);
+
 export const SERVICES = {
   viagem: { title: "Visita domiciliar", priceCents: 4900, duration: 60 },
   pos: { title: "Pós-operatório", priceCents: 5400, duration: 60 },
@@ -12,7 +16,7 @@ export const SERVICES = {
   especiais: { title: "Cuidados especiais", priceCents: 4500, duration: 60 },
 };
 
-export const SERVICE_CATALOG = Object.entries(SERVICES).map(([id, service]) => ({ id, ...service }));
+export const SERVICE_CATALOG = Object.entries(SERVICES).filter(([id]) => !ARCHIVED_SERVICES.has(id)).map(([id, service]) => ({ id, ...service }));
 
 export const HOLD_MINUTES = 30;
 export const MAX_TIMES_PER_BOOKING = 6;
@@ -241,13 +245,14 @@ export async function savePrivateSetting(env, key, value) {
 }
 
 export async function configuredServices(env) {
+  const active = Object.fromEntries(Object.entries(SERVICES).filter(([id]) => !ARCHIVED_SERVICES.has(id)));
   const raw = await privateSetting(env, "service_catalog");
-  if (!raw) return SERVICES;
+  if (!raw) return active;
   try {
     const entries = JSON.parse(raw);
-    const result = { ...SERVICES };
+    const result = { ...active };
     for (const item of entries) {
-      if (!SERVICES[item.id]) continue;
+      if (!active[item.id]) continue;
       const priceCents = Math.round(Number(item.priceCents));
       const duration = Math.round(Number(item.duration));
       if (priceCents >= 0 && priceCents <= 1000000 && [30, 60, 90, 120].includes(duration)) {

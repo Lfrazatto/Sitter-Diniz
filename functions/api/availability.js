@@ -7,7 +7,9 @@ export async function onRequestGet({ request, env }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return error("Informe uma data válida.");
   if (Number.isNaN(new Date(`${date}T12:00:00-03:00`).getTime())) return error("Informe uma data válida.");
 
-  const base = availabilityForDate(date);
+  const durationParam = Number(url.searchParams.get("duration"));
+  const duration = [30, 60, 90, 120].includes(durationParam) ? durationParam : undefined;
+  const base = availabilityForDate(date, duration);
   if (!env.DB) {
     // Sem banco a agenda ainda informa as regras; nenhum horário aparece ocupado.
     return json({ ...base, bookedTimes: [], freeSlots: base.slots.length, hoursText: publicHoursText(), database: false });

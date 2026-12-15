@@ -407,7 +407,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
             <button type="button" className="bk-back" onClick={() => goTo(1)}><ArrowLeft size={15} aria-hidden="true" /> Voltar para serviços</button>
             <div className="bk-body-head">
               <b>Quando vamos cuidar dele?</b>
-              <small>Atendemos de segunda a sexta, das 8h às 19h, e aos sábados até as 15h. Domingo é fechado. Marque até 6 visitas no mesmo dia.</small>
+              <small>Atendemos de segunda a sexta, das 8h às 20h (última visita começa às 19h), e aos sábados até as 15h. Domingo é fechado. Marque até 6 visitas no mesmo dia.</small>
             </div>
             <div className="bk-datetime">
               <BookingCalendar value={date} min={minDate} max={maxDate} onChange={changeDate} />

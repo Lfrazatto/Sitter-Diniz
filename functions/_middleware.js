@@ -41,6 +41,7 @@ const SPA_ROUTES = new Set([
   "/agendar",
   "/servicos",
   "/avaliacoes",
+  "/sobre-a-mariana",
   "/meus-agendamentos",
   "/pagamento/retorno",
   "/politica-de-privacidade",
