@@ -621,3 +621,14 @@ main [id], section[id] { scroll-margin-top: 92px; }
   .ds-consent-actions { width: 100%; }
   .ds-consent-actions .ds-btn { flex: 1 1 auto; justify-content: center; font-size: 12px; padding: 10px 12px; }
 }
+@media (max-width: 760px) {
+  .ds-consent-inner { padding: 12px 14px; border-radius: 16px; }
+  .ds-consent-icon { display: none; }
+  .ds-consent-copy h2 { font-size: 15px; }
+  .ds-consent-copy p { font-size: 11px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+}
+@media (max-width: 560px) {
+  /* O botão secundário do hero sai do primeiro quadro (fica no menu e nos cards),
+     para o CTA principal não ficar atrás da barra fixa de agendamento. */
+  .ds-hero-actions-home .ds-btn-ghost { display: none; }
+}

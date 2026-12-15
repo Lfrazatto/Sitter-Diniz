@@ -14,10 +14,20 @@ export default function ConsentBanner() {
 
   useEffect(() => {
     void initAnalytics();
-    setVisible(getConsent() === null);
+    if (getConsent() !== null) return;
+    // Não interrompe a primeira impressão: aparece depois de um tempo ou de
+    // uma rolagem, sem bloquear o botão principal do topo da página.
+    const show = () => setVisible(true);
+    const timer = window.setTimeout(show, 7000);
+    const onScroll = () => { if (window.scrollY > 240) show(); };
+    window.addEventListener("scroll", onScroll, { passive: true });
     const onChange = (event: Event) => setVisible((event as CustomEvent<string>).detail === "reset");
     window.addEventListener("ds:consent", onChange);
-    return () => window.removeEventListener("ds:consent", onChange);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("ds:consent", onChange);
+    };
   }, []);
 
   if (path.startsWith("/admin") || !visible) return null;

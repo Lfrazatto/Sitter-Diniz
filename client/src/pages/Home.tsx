@@ -77,7 +77,7 @@ export default function Home() {
             <p className="ds-eyebrow"><span /> Pet sitter em Osasco e região</p>
             <h1>Seu pet cuidado com carinho, <em>mesmo quando você não está por perto.</em></h1>
             <p className="ds-lead">Cuidado domiciliar para cães, gatos e pequenos animais em Osasco e região.</p>
-            <div className="ds-hero-actions">
+            <div className="ds-hero-actions ds-hero-actions-home">
               <a className="ds-btn ds-btn-lg" href="#agendamento">Agendar atendimento <ArrowUpRight size={17} aria-hidden="true" /></a>
               <a className="ds-btn ds-btn-ghost ds-btn-lg" href="/servicos">Conheça nossos serviços <ArrowRight size={16} aria-hidden="true" /></a>
             </div>
