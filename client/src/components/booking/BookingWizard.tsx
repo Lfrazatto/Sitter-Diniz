@@ -39,6 +39,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
   const [notice, setNotice] = useState("");
   const [form, setForm] = useState<FormState>(emptyForm);
   const [petProfile, setPetProfile] = useState<PetProfile>(emptyPetProfile);
+  const [lgpdConsent, setLgpdConsent] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [cepStatus, setCepStatus] = useState<"" | "loading" | "ok" | "error">("");
   const [hold, setHold] = useState<Hold | null>(null);
@@ -204,7 +205,14 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
     onSaved?.();
   }
 
-  const goTo = (next: number) => { setNotice(""); setStep(next); };
+  const goTo = (next: number) => {
+    setNotice("");
+    setStep(next);
+    // Um evento por etapa permite medir onde o visitante abandona o agendamento.
+    if (next === 2) track("begin_checkout", { services: selected.length, slots: times.length });
+    if (next === 3) track("add_shipping_info", { shipping_tier: "domicilio", slots: times.length });
+    if (next === 4) track("add_payment_info", { payment_type: "pendente" });
+  };
 
   const toggleService = (id: string) => {
     setNotice("");
@@ -273,7 +281,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
       const response = await fetch("/api/bookings", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...form, email: form.email.trim(), petType, address: { ...address, cep: address.cep.replace(/\D/g, "").replace(/(\d{5})(\d{3})/, "$1-$2") }, services: selected, times, date, petProfile }),
+        body: JSON.stringify({ ...form, email: form.email.trim(), petType, address: { ...address, cep: address.cep.replace(/\D/g, "").replace(/(\d{5})(\d{3})/, "$1-$2") }, services: selected, times, date, petProfile: { ...petProfile, lgpdConsent: "Sim" } }),
       });
       const data = await readApiResponse(response);
       if (!response.ok) {
@@ -286,9 +294,9 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
         throw new Error(data.error || "Não foi possível iniciar o agendamento.");
       }
       savePetProfile(petProfile);
+      setLgpdConsent(false);
       setHold(data.hold);
       setStep(4);
-      track("begin_checkout", { services: selected.length, slots: times.length });
       setPaymentNotice("Escolha Pix ou cartão. Você será levado ao checkout seguro da InfinitePay e o horário fica segurado por 30 minutos.");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Não foi possível iniciar o agendamento.");
@@ -297,11 +305,31 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
     }
   }
 
+  function pickPetPhoto(file: File | undefined) {
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { setNotice("Use uma foto do pet em JPG, PNG ou WebP."); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const image = new Image();
+      image.onload = () => {
+        const max = 320;
+        const scale = Math.min(1, max / Math.max(image.width, image.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(image.width * scale);
+        canvas.height = Math.round(image.height * scale);
+        canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
+        updateProfile("petPhoto", canvas.toDataURL("image/jpeg", 0.7).slice(0, 60000));
+      };
+      image.onerror = () => setNotice("Não foi possível ler a foto. Tente outra imagem.");
+      image.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  }
+
   async function startPayment(method: "PIX" | "CREDIT_CARD") {
     const activeToken = hold?.token;
     if (!activeToken || paymentLoading) return;
     setPaymentLoading(method);
-    track("add_payment_info", { payment_type: method === "PIX" ? "pix" : "credit_card" });
     setPaymentNotice("");
     setPaymentDiagnosis(null);
     try {
@@ -519,22 +547,35 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
                   </Field>
                   <Field label="Condições de saúde" htmlFor="bk-conditions" wide><textarea id="bk-conditions" rows={2} value={petProfile.conditions || ""} onChange={event => updateProfile("conditions", event.target.value.slice(0, 300))} placeholder="Doenças, cirurgias recentes, limitações..." /></Field>
                   <Field label="Medicamentos" htmlFor="bk-medications" wide><textarea id="bk-medications" rows={2} value={petProfile.medications || ""} onChange={event => updateProfile("medications", event.target.value.slice(0, 300))} placeholder="Nome, dose, horário e forma de administrar" /></Field>
+                  <Field label="Horários dos medicamentos" htmlFor="bk-med-schedules" wide><input id="bk-med-schedules" value={petProfile.medSchedules || ""} onChange={event => updateProfile("medSchedules", event.target.value.slice(0, 200))} placeholder="Ex.: 8h e 20h, com comida" /></Field>
                   <Field label="Alergias" htmlFor="bk-allergies" wide><input id="bk-allergies" value={petProfile.allergies || ""} onChange={event => updateProfile("allergies", event.target.value.slice(0, 200))} placeholder="Alimentos, medicamentos, produtos..." /></Field>
                   <Field label="Veterinário" htmlFor="bk-vet-name"><input id="bk-vet-name" value={petProfile.vetName || ""} onChange={event => updateProfile("vetName", event.target.value.slice(0, 80))} placeholder="Nome da clínica ou vet" /></Field>
                   <Field label="Telefone do veterinário" htmlFor="bk-vet-phone"><input id="bk-vet-phone" type="tel" value={petProfile.vetPhone || ""} onChange={event => updateProfile("vetPhone", event.target.value.slice(0, 30))} placeholder="(11) 0000-0000" /></Field>
                   <Field label="Contato de emergência" htmlFor="bk-em-name"><input id="bk-em-name" value={petProfile.emergencyName || ""} onChange={event => updateProfile("emergencyName", event.target.value.slice(0, 80))} placeholder="Nome e parentesco" /></Field>
                   <Field label="Telefone de emergência" htmlFor="bk-em-phone"><input id="bk-em-phone" type="tel" value={petProfile.emergencyPhone || ""} onChange={event => updateProfile("emergencyPhone", event.target.value.slice(0, 30))} placeholder="(11) 99999-9999" /></Field>
                   <Field label="Rotina de alimentação" htmlFor="bk-feeding" wide><textarea id="bk-feeding" rows={2} value={petProfile.feeding || ""} onChange={event => updateProfile("feeding", event.target.value.slice(0, 300))} placeholder="Ração, quantidade, horários, petiscos permitidos" /></Field>
+                  <Field label="Alimentação e porção" htmlFor="bk-portion" wide><input id="bk-portion" value={petProfile.foodPortion || ""} onChange={event => updateProfile("foodPortion", event.target.value.slice(0, 120))} placeholder="Ex.: 60 g de ração úmida, 2 vezes ao dia" /></Field>
                   <Field label="Passeios e rotina" htmlFor="bk-walk" wide><textarea id="bk-walk" rows={2} value={petProfile.walk || ""} onChange={event => updateProfile("walk", event.target.value.slice(0, 200))} placeholder="Horários, coleira/peitoral, comportamento na rua" /></Field>
                   <Field label="Acesso à casa" htmlFor="bk-access" wide><textarea id="bk-access" rows={2} value={petProfile.access || ""} onChange={event => updateProfile("access", event.target.value.slice(0, 300))} placeholder="Chave, portaria, senha, onde ficam os itens do pet" /></Field>
+                  <Field label="Autorização veterinária" htmlFor="bk-vet-auth" wide>
+                    <label className="bk-check"><input id="bk-vet-auth" type="checkbox" checked={petProfile.vetAuthorization === "Sim"} onChange={event => updateProfile("vetAuthorization", event.target.checked ? "Sim" : "")} /> Em uma emergência, autorizo a Mariana a levar meu pet ao veterinário indicado acima e avisar o contato de emergência.</label>
+                  </Field>
+                  <Field label="Foto do pet (opcional)" htmlFor="bk-pet-photo" wide>
+                    <input id="bk-pet-photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={event => pickPetPhoto(event.target.files?.[0])} />
+                    {petProfile.petPhoto && <span className="rv-photo-preview"><img src={petProfile.petPhoto} alt="Prévia da foto do pet" /><button type="button" onClick={() => updateProfile("petPhoto", "")}>Remover</button></span>}
+                  </Field>
                   <Field label="Outras observações" htmlFor="bk-notes" wide><textarea id="bk-notes" rows={2} value={petProfile.notes || ""} onChange={event => updateProfile("notes", event.target.value.slice(0, 300))} placeholder="Medos, manias, sons que assustam, onde gosta de dormir" /></Field>
                 </div>
               </details>
             </fieldset>
 
+            <label className="bk-consent-check">
+              <input type="checkbox" checked={lgpdConsent} onChange={event => setLgpdConsent(event.target.checked)} aria-describedby="bk-lgpd-note" />
+              <span>Li e concordo com os <a href="/termos-de-uso" target="_blank" rel="noreferrer">Termos de Uso</a> e a <a href="/politica-de-privacidade" target="_blank" rel="noreferrer">Política de Privacidade</a>, e autorizo o uso dos dados para executar o atendimento.</span>
+            </label>
+            <p className="bk-consent" id="bk-lgpd-note">Os dados da reserva ficam guardados por até 24 meses para fins fiscais e de histórico do atendimento; depois disso são apagados ou anonimizados. Você pode pedir acesso, correção ou exclusão a qualquer momento pelo WhatsApp.</p>
             {notice && <Notice tone="error">{notice}</Notice>}
-            <p className="bk-consent">Ao continuar você concorda com os <a href="/termos-de-uso" target="_blank" rel="noreferrer">Termos de Uso</a> e a <a href="/politica-de-privacidade" target="_blank" rel="noreferrer">Política de Privacidade</a>.</p>
-            <button type="button" className="bk-button" disabled={submitting} onClick={submitBooking}>
+            <button type="button" className="bk-button" disabled={submitting || !lgpdConsent} onClick={submitBooking}>
               {submitting ? <><Loader2 size={17} className="bk-spin" aria-hidden="true" /> Reservando horário...</> : <>Revisar e ir para o pagamento <ArrowRight size={17} aria-hidden="true" /></>}
             </button>
           </div>

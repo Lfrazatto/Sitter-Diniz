@@ -485,7 +485,7 @@ main [id], section[id] { scroll-margin-top: 92px; }
 .rv-lightbox-nav { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .14); color: #fff; border: 0; }
 .rv-lightbox-nav:hover, .rv-lightbox-close:hover { background: rgba(255, 255, 255, .24); }
 .rv-lightbox button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-.rv-share { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: clamp(24px, 4vw, 48px); align-items: start; }
+.rv-share { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); min-width: 0; gap: clamp(24px, 4vw, 48px); align-items: start; }
 .rv-share-copy h2 { font-family: Fraunces, serif; font-weight: 500; font-size: clamp(30px, 3.4vw, 42px); line-height: 1.05; margin: 0 0 12px; color: var(--ink); }
 .rv-share-copy h2 em { color: var(--wine); font-style: italic; }
 .rv-share-copy > p { font-size: 14px; line-height: 1.75; color: var(--muted); max-width: 44ch; }
@@ -515,7 +515,8 @@ main [id], section[id] { scroll-margin-top: 92px; }
 .rv-note { font-size: 11.5px; color: var(--muted); line-height: 1.6; margin: 10px 0 0; }
 
 @media (max-width: 860px) {
-  .rv-share { grid-template-columns: 1fr; }
+  .rv-share { grid-template-columns: minmax(0, 1fr); }
+  .rv-form { min-width: 0; }
 }
 @media (max-width: 560px) {
   .rv-form-grid { grid-template-columns: 1fr; }
@@ -625,7 +626,7 @@ main [id], section[id] { scroll-margin-top: 92px; }
   .ds-consent-inner { padding: 12px 14px; border-radius: 16px; }
   .ds-consent-icon { display: none; }
   .ds-consent-copy h2 { font-size: 15px; }
-  .ds-consent-copy p { font-size: 11px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .ds-consent-copy p { font-size: 12px; line-height: 1.55; }
 }
 @media (max-width: 560px) {
   /* O botão secundário do hero sai do primeiro quadro (fica no menu e nos cards),
@@ -796,3 +797,55 @@ main [id], section[id] { scroll-margin-top: 92px; }
 .ds-menu-cta:hover { background: var(--wine-dark); }
 @media (prefers-reduced-motion: reduce) { .ds-menu-cta { transition: none; } }
 .ds-header-actions { margin-left: auto; }
+
+/* Banner de cookies (bloco 3) */
+.ds-consent-more { font-weight: 600; }
+.ds-consent-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ds-consent-accept { background: var(--wine); }
+@media (max-width: 640px) {
+  .ds-consent { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); padding: 10px; }
+  .ds-consent-inner { padding: 14px; gap: 10px; border-radius: 16px; }
+  .ds-consent-icon { display: none; }
+  .ds-consent-copy h2 { font-size: 16px; }
+  .ds-consent-copy p { font-size: 13px; }
+  .ds-consent-actions { width: 100%; flex-direction: column-reverse; }
+  .ds-consent-actions .ds-btn { width: 100%; min-height: 48px; font-size: 15px; }
+}
+
+/* Bloco 5: avaliações legíveis e CTA grande */
+.ds-share-cta { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 60px; padding: 16px 26px; border: 0; border-radius: 14px; background: var(--wine); color: #fff; font-family: 'DM Sans', sans-serif; font-size: 19px; font-weight: 600; line-height: 1.2; cursor: pointer; box-shadow: 0 14px 30px rgba(84, 38, 56, .22); transition: background .2s ease, transform .2s ease; }
+.ds-share-cta:hover { background: var(--wine-dark); transform: translateY(-1px); }
+.ds-share-cta:focus-visible { outline: 3px solid var(--wine); outline-offset: 3px; }
+.ds-share-block { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; margin-top: 24px; padding: 22px 24px; background: var(--blush); border-radius: 18px; }
+.ds-share-block h3 { font-family: Fraunces, serif; font-size: 22px; margin: 0 0 4px; color: var(--ink); }
+.ds-share-block p { margin: 0; font-size: 16px; color: #5a4a50; max-width: 46ch; }
+.ds-reviews { font-size: 18px; }
+.ds-reviews .ds-lead, .ds-reviews .rv-message { font-size: 18px; line-height: 1.65; }
+.ds-reviews .rv-meta b { font-size: 17px; }
+.ds-reviews .rv-meta small { font-size: 16px; color: #5a4a50; }
+.ds-reviews .ds-section-head p, .ds-reviews .ds-empty p, .ds-reviews .rv-note, .ds-reviews .rv-share-copy p { font-size: 17px; color: #5a4a50; }
+.ds-reviews .ds-facts li { font-size: 16px; }
+.ds-reviews .rv-form label { font-size: 17px; }
+.ds-reviews .rv-form input:not([type="checkbox"]):not([type="file"]), .ds-reviews .rv-form select, .ds-reviews .rv-form textarea { font-size: 17px; min-height: 52px; }
+.ds-reviews .rv-form textarea { min-height: 140px; line-height: 1.6; }
+.ds-reviews .rv-form .ds-btn { min-height: 56px; font-size: 18px; }
+.ds-reviews .rv-form input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--wine); }
+.ds-reviews .rv-consent { font-size: 16px; line-height: 1.55; }
+.ds-reviews .rv-rating button { min-width: 48px; min-height: 48px; }
+.ds-reviews .rv-upload input[type="file"] { font-size: 16px; }
+.ds-reviews .inline-notice { font-size: 17px; }
+.rv-lightbox-close, .rv-lightbox-nav { width: 48px; height: 48px; }
+.rv-lightbox-counter { display: block; font-size: 15px; font-weight: 600; color: #f0d9df; margin-bottom: 4px; }
+@media (max-width: 640px) {
+  .ds-share-cta { width: 100%; font-size: 18px; padding: 14px 16px; gap: 8px; }
+  .ds-share-block { padding: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .ds-share-cta { transition: none; } .ds-share-cta:hover { transform: none; } }
+
+/* Com um lightbox aberto, a barra fixa do celular sai de cena. */
+body:has(.ds-lightbox) .ds-mobile-cta,
+body:has(.rv-lightbox) .ds-mobile-cta,
+body:has(.ds-lightbox) .ds-wa-float,
+body:has(.rv-lightbox) .ds-wa-float { display: none; }
+body:has(.ds-lightbox) .ds-consent,
+body:has(.rv-lightbox) .ds-consent { display: none; }

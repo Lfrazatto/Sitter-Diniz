@@ -1,8 +1,11 @@
 /**
- * Analytics opcional (GA4) com consentimento explícito.
+ * Analytics opcional (GA4) com consentimento explícito e Consent Mode v2.
  *
  * - Nenhum script de terceiro é carregado antes do "Aceitar".
+ * - Antes disso, o consentimento padrão é "denied" (analytics_storage,
+ *   ad_storage, ad_user_data e ad_personalization), como manda o Consent Mode v2.
  * - A recusa fica salva e pode ser alterada pelo rodapé.
+ * - Revogar apaga os cookies _ga* e volta o consentimento para "denied".
  * - Nenhum evento envia nome, e-mail, telefone, endereço ou texto livre.
  * - Sem GA_MEASUREMENT_ID configurado no servidor, o módulo não faz nada.
  */
@@ -12,8 +15,10 @@ const SETTINGS_KEY = "ds_analytics_id";
 
 export type Consent = "granted" | "denied" | null;
 export type AnalyticsEvent =
+  | "page_view"
   | "view_item"
   | "begin_checkout"
+  | "add_shipping_info"
   | "add_payment_info"
   | "purchase"
   | "whatsapp_click"
@@ -24,6 +29,7 @@ export type AnalyticsEvent =
 
 let measurementId = "";
 let loaded = false;
+let defaultsApplied = false;
 
 export function getConsent(): Consent {
   try {
@@ -38,25 +44,62 @@ export function hasAnalytics() {
   return Boolean(measurementId) && getConsent() === "granted";
 }
 
-function injectScript(id: string) {
-  if (loaded || !id) return;
-  loaded = true;
-  const script = document.createElement("script");
-  script.async = true;
-  script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
-  document.head.appendChild(script);
+/** Cria o dataLayer e registra o consentimento padrão "denied" (Consent Mode v2). */
+function ensureDataLayer() {
   window.dataLayer = window.dataLayer || [];
-  window.gtag = function gtag() {
+  window.gtag = window.gtag || function gtag(..._args: unknown[]) {
     // eslint-disable-next-line prefer-rest-params
     (window.dataLayer = window.dataLayer || []).push(arguments);
   };
-  window.gtag("js", new Date());
-  // Sem cookies de publicidade e sem envio de página com parâmetros sensíveis.
-  window.gtag("config", id, { send_page_view: true, anonymize_ip: true, allow_google_signals: false, allow_ad_personalization_signals: false });
+  if (!defaultsApplied) {
+    defaultsApplied = true;
+    window.gtag?.("consent", "default", {
+      analytics_storage: "denied",
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+      wait_for_update: 500,
+    });
+  }
+}
+
+function injectScript(id: string) {
+  if (!id) return;
+  ensureDataLayer();
+  if (!loaded) {
+    loaded = true;
+    const script = document.createElement("script");
+    script.async = true;
+    script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
+    document.head.appendChild(script);
+    window.gtag?.("js", new Date());
+    window.gtag?.("config", id, {
+      send_page_view: false,
+      anonymize_ip: true,
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false,
+    });
+  }
+  window.gtag?.("consent", "update", { analytics_storage: "granted", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
+}
+
+/** Remove os cookies de medição quando o visitante revoga o consentimento. */
+function clearAnalyticsCookies() {
+  const host = location.hostname;
+  const domains = [host, `.${host}`, host.replace(/^www\./, ""), `.${host.replace(/^www\./, "")}`];
+  for (const cookie of document.cookie.split(";")) {
+    const name = cookie.split("=")[0].trim();
+    if (!/^(_ga|_gid|_gat)/.test(name)) continue;
+    for (const domain of domains) {
+      document.cookie = `${name}=; Max-Age=0; path=/; domain=${domain}`;
+    }
+    document.cookie = `${name}=; Max-Age=0; path=/`;
+  }
 }
 
 /** Lê o ID configurado no servidor e ativa o GA apenas com consentimento. */
 export async function initAnalytics() {
+  ensureDataLayer();
   if (measurementId) { if (hasAnalytics()) injectScript(measurementId); return; }
   try {
     const response = await fetch("/api/settings");
@@ -72,19 +115,38 @@ export async function initAnalytics() {
 
 export function setConsent(consent: "granted" | "denied") {
   try { localStorage.setItem(CONSENT_KEY, consent); } catch { /* modo privado */ }
-  window.dispatchEvent(new CustomEvent("ds:consent", { detail: consent }));
+  ensureDataLayer();
   if (consent === "granted") {
     const stored = (() => { try { return localStorage.getItem(SETTINGS_KEY) || ""; } catch { return ""; } })();
     if (!measurementId && stored) measurementId = stored;
     if (measurementId) injectScript(measurementId);
     else void initAnalytics();
+  } else {
+    clearAnalyticsCookies();
+    window.gtag?.("consent", "update", {
+      analytics_storage: "denied",
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+    });
   }
+  window.dispatchEvent(new CustomEvent("ds:consent", { detail: consent }));
 }
 
 /** Registra um evento sem dados pessoais. */
 export function track(event: AnalyticsEvent, params: Record<string, string | number | boolean> = {}) {
   if (!hasAnalytics() || typeof window.gtag !== "function") return;
-  window.gtag("event", event, params);
+  window.gtag?.("event", event, params);
+}
+
+/** page_view manual: o SPA troca de rota sem recarregar a página. */
+export function trackPageView(path: string) {
+  if (!hasAnalytics() || typeof window.gtag !== "function") return;
+  window.gtag?.("event", "page_view", {
+    page_path: path,
+    page_location: `${location.origin}${path}`,
+    page_title: document.title,
+  });
 }
 
 declare global {
@@ -94,8 +156,27 @@ declare global {
   }
 }
 
-/** Abre novamente o banner para o visitante mudar a escolha (rodapé). */
+/** Reabre o banner para o visitante mudar a escolha (rodapé). */
 export function resetConsent() {
   try { localStorage.removeItem(CONSENT_KEY); } catch { /* modo privado */ }
+  setConsentPanelOpen(true);
   window.dispatchEvent(new CustomEvent("ds:consent", { detail: "reset" }));
+}
+
+/* Estado compartilhado do painel de preferências (rodapé ↔ banner). */
+const panelListeners = new Set<() => void>();
+let panelOpen = false;
+
+export function subscribeConsentPanel(listener: () => void) {
+  panelListeners.add(listener);
+  return () => { panelListeners.delete(listener); };
+}
+
+export function isConsentPanelOpen() {
+  return panelOpen;
+}
+
+export function setConsentPanelOpen(open: boolean) {
+  panelOpen = open;
+  for (const listener of panelListeners) listener();
 }

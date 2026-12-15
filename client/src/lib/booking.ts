@@ -141,6 +141,7 @@ export type PetProfile = {
   breed?: string; age?: string; weight?: string; sex?: string; size?: string; neutered?: string;
   conditions?: string; medications?: string; allergies?: string; vetName?: string; vetPhone?: string;
   emergencyName?: string; emergencyPhone?: string; feeding?: string; walk?: string; access?: string; notes?: string;
+  medSchedules?: string; foodPortion?: string; vetAuthorization?: string; petPhoto?: string;
 };
 export const emptyPetProfile: PetProfile = {};
 export const PET_PROFILE_KEY = "diniz_pet_profile";

@@ -7,7 +7,8 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
 import MobileCta from "./components/site/MobileCta";
 import ConsentBanner from "./components/site/ConsentBanner";
-import { track } from "./lib/analytics";
+import { track, trackPageView } from "./lib/analytics";
+import { useLocation } from "wouter";
 
 // Rotas secundárias carregam sob demanda para manter a página inicial leve.
 const Admin = lazy(() => import("./pages/Admin"));
@@ -44,6 +45,8 @@ function Router() {
 }
 
 export default function App() {
+  const [location] = useLocation();
+  useEffect(() => { trackPageView(location); }, [location]);
   useEffect(() => {
     // Todo link para o WhatsApp conta como contato, sem identificar a pessoa.
     const onClick = (event: MouseEvent) => {

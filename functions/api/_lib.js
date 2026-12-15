@@ -501,6 +501,7 @@ export const PET_PROFILE_FIELDS = {
   breed: 40, age: 20, weight: 20, sex: 20, size: 20, neutered: 20,
   conditions: 300, medications: 300, allergies: 200, vetName: 80, vetPhone: 30,
   emergencyName: 80, emergencyPhone: 30, feeding: 300, walk: 200, access: 300, notes: 300,
+  medSchedules: 200, foodPortion: 120, vetAuthorization: 5, petPhoto: 60000,
 };
 
 export function sanitizePetProfile(value) {

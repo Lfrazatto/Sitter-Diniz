@@ -1,8 +1,10 @@
 import { Instagram, MessageCircle, PawPrint } from "lucide-react";
-import { resetConsent } from "@/lib/analytics";
+import { useSyncExternalStore } from "react";
+import { isConsentPanelOpen, resetConsent, subscribeConsentPanel } from "@/lib/analytics";
 import { servicesContent } from "@/lib/servicesContent";
 
 export default function SiteFooter() {
+  const consentOpen = useSyncExternalStore(subscribeConsentPanel, isConsentPanelOpen, () => false);
   return <footer className="ds-footer">
     <div className="ds-wrap">
       <div className="ds-footer-grid">
@@ -45,7 +47,7 @@ export default function SiteFooter() {
           <ul style={{ marginTop: 16 }}>
             <li><a href="/politica-de-privacidade">Política de Privacidade</a></li>
             <li><a href="/termos-de-uso">Termos de Uso</a></li>
-            <li><button type="button" className="ds-footer-consent" onClick={resetConsent}>Preferências de cookies</button></li>
+            <li><button type="button" className="ds-footer-consent" onClick={resetConsent} aria-haspopup="dialog" aria-controls="ds-consent-dialog" aria-expanded={consentOpen}>Preferências de cookies</button></li>
           </ul>
         </div>
       </div>
