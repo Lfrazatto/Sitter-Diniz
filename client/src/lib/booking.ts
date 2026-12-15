@@ -1,7 +1,7 @@
 export type Service = { id: string; title: string; category: string; tag: string; price: number; duration: number; desc: string };
 export type Address = { cep: string; state: string; city: string; neighborhood: string; street: string; number: string; complement: string; reference: string };
 export type Hold = { token: string; expiresAt: string; holdMinutes: number; serviceLabel: string; date: string; times: string[]; totalCents: number; gatewayConfigured: boolean; provider?: string };
-export type Booking = { code: string; customerName: string; phone?: string; petName: string; address?: Address | null; serviceLabel: string; appointmentDate: string; appointmentTime: string; appointmentTimes?: string[]; totalCents: number; paymentCents?: number; status: string; paymentStatus: string; token?: string };
+export type Booking = { code: string; customerName: string; phone?: string; email?: string | null; petName: string; address?: Address | null; serviceLabel: string; appointmentDate: string; appointmentTime: string; appointmentTimes?: string[]; totalCents: number; paymentCents?: number; status: string; paymentStatus: string; token?: string; completedAt?: string | null; petProfile?: PetProfile | null };
 export type PaymentTransaction = { id: string; provider?: string; method: string; installments: number; amountCents: number; status: string; checkoutUrl?: string | null; transactionNsu?: string | null; captureMethod?: string | null; orderNsu?: string };
 export type SavedBooking = { token: string; code: string; petName: string };
 export type Diagnosis = { title?: string; message?: string; action?: string; code?: string; status?: number };
@@ -136,4 +136,24 @@ export function rememberSavedBooking(token: string | undefined, code: string, pe
   if (!token || !code) return;
   const next = [{ token, code, petName: petName || "Pet" }, ...loadSaved().filter(item => item.code !== code)].slice(0, 8);
   try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* navegador sem storage */ }
+}
+
+export type PetProfile = {
+  breed?: string; age?: string; weight?: string; sex?: string; size?: string; neutered?: string;
+  conditions?: string; medications?: string; allergies?: string; vetName?: string; vetPhone?: string;
+  emergencyName?: string; emergencyPhone?: string; feeding?: string; walk?: string; access?: string; notes?: string;
+};
+export const emptyPetProfile: PetProfile = {};
+export const PET_PROFILE_KEY = "diniz_pet_profile";
+
+export function loadPetProfile(): PetProfile {
+  try {
+    const raw = window.localStorage.getItem(PET_PROFILE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch { return {}; }
+}
+
+export function savePetProfile(profile: PetProfile) {
+  try { window.localStorage.setItem(PET_PROFILE_KEY, JSON.stringify(profile)); } catch { /* navegador sem storage */ }
 }

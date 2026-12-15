@@ -9,17 +9,18 @@ import AnimatedMoney from "./AnimatedMoney";
 import { Field, Notice, StatusPanel } from "./ui";
 import {
   defaultServices, fetchAvailability, formatDate, formatDateLong, maskCep, maskPhone, maxBookingDate, money, nextOpenDate, paymentStatusText,
-  readApiResponse, rememberSavedBooking, slotsForDate, tomorrow, type Address, type Booking, type Diagnosis, type Hold, type PaymentTransaction, type Service,
+  emptyPetProfile, loadPetProfile, readApiResponse, rememberSavedBooking, savePetProfile, slotsForDate, tomorrow,
+  type Address, type Booking, type Diagnosis, type Hold, type PaymentTransaction, type PetProfile, type Service,
 } from "@/lib/booking";
 
 const stepTitles = ["Escolha seus serviços", "Escolha a data e os horários", "Seus dados", "Pagamento seguro"];
 const stepShort = ["Serviços", "Data e horários", "Seus dados", "Pagamento"];
 
-type FormState = { customerName: string; phone: string; petName: string; petType: string; otherPetType: string; address: Address };
-type Errors = Partial<Record<"customerName" | "phone" | "petName" | "petType" | "cep" | "state" | "city" | "neighborhood" | "street" | "number", string>>;
+type FormState = { customerName: string; phone: string; email: string; petName: string; petType: string; otherPetType: string; address: Address };
+type Errors = Partial<Record<"customerName" | "phone" | "email" | "petName" | "petType" | "cep" | "state" | "city" | "neighborhood" | "street" | "number", string>>;
 
 const emptyAddress: Address = { cep: "", state: "", city: "", neighborhood: "", street: "", number: "", complement: "", reference: "" };
-const emptyForm: FormState = { customerName: "", phone: "", petName: "", petType: "Cães", otherPetType: "", address: emptyAddress };
+const emptyForm: FormState = { customerName: "", phone: "", email: "", petName: "", petType: "Cães", otherPetType: "", address: emptyAddress };
 
 export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
   const [services, setServices] = useState<Service[]>(defaultServices);
@@ -36,6 +37,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
   const [step, setStep] = useState(1);
   const [notice, setNotice] = useState("");
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [petProfile, setPetProfile] = useState<PetProfile>(emptyPetProfile);
   const [errors, setErrors] = useState<Errors>({});
   const [cepStatus, setCepStatus] = useState<"" | "loading" | "ok" | "error">("");
   const [hold, setHold] = useState<Hold | null>(null);
@@ -66,6 +68,8 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
       })
       .catch(() => undefined);
   }, []);
+
+  useEffect(() => { setPetProfile(loadPetProfile()); }, []);
 
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("service");
@@ -224,6 +228,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
     const next: Errors = {};
     if (form.customerName.trim().length < 2) next.customerName = "Informe seu nome completo.";
     if (form.phone.replace(/\D/g, "").length < 10) next.phone = "Informe um WhatsApp válido com DDD.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim())) next.email = "Informe um e-mail válido para receber a confirmação.";
     if (!form.petName.trim()) next.petName = "Como o seu pet se chama?";
     if (form.petType === "Outros" && !form.otherPetType.trim()) next.petType = "Conte qual é o tipo do animal.";
     if (!/^\d{5}-?\d{3}$/.test(form.address.cep)) next.cep = "Informe um CEP válido (00000-000).";
@@ -238,6 +243,10 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
   function updateField<K extends keyof FormState>(key: K, value: FormState[K], errorKey?: keyof Errors) {
     setForm(current => ({ ...current, [key]: value }));
     if (errorKey) setErrors(current => ({ ...current, [errorKey]: undefined }));
+  }
+
+  function updateProfile<K extends keyof PetProfile>(key: K, value: string) {
+    setPetProfile(current => ({ ...current, [key]: value }));
   }
 
   function updateAddress<K extends keyof Address>(key: K, value: string, errorKey?: keyof Errors) {
@@ -262,7 +271,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
       const response = await fetch("/api/bookings", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...form, petType, address: { ...address, cep: address.cep.replace(/\D/g, "").replace(/(\d{5})(\d{3})/, "$1-$2") }, services: selected, times, date }),
+        body: JSON.stringify({ ...form, email: form.email.trim(), petType, address: { ...address, cep: address.cep.replace(/\D/g, "").replace(/(\d{5})(\d{3})/, "$1-$2") }, services: selected, times, date, petProfile }),
       });
       const data = await readApiResponse(response);
       if (!response.ok) {
@@ -274,6 +283,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
         }
         throw new Error(data.error || "Não foi possível iniciar o agendamento.");
       }
+      savePetProfile(petProfile);
       setHold(data.hold);
       setStep(4);
       setPaymentNotice("Escolha Pix ou cartão. Você será levado ao checkout seguro da InfinitePay e o horário fica segurado por 30 minutos.");
@@ -428,6 +438,9 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
                 <Field label="WhatsApp" htmlFor="bk-phone" error={errors.phone} hint="Com DDD, para combinarmos os detalhes.">
                   <input id="bk-phone" type="tel" inputMode="numeric" value={form.phone} onChange={event => updateField("phone", maskPhone(event.target.value), "phone")} placeholder="(11) 99999-9999" autoComplete="tel" aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? "bk-phone-error" : undefined} />
                 </Field>
+                <Field label="E-mail" htmlFor="bk-email" error={errors.email} hint="Enviamos a confirmação da reserva e o lembrete do atendimento." wide>
+                  <input id="bk-email" type="email" value={form.email} onChange={event => updateField("email", event.target.value, "email")} placeholder="voce@email.com" autoComplete="email" aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? "bk-email-error" : undefined} />
+                </Field>
               </div>
             </fieldset>
 
@@ -478,6 +491,41 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
                   </Field>
                 )}
               </div>
+              <details className="bk-pet-profile">
+                <summary>Ficha completa do pet <span>(opcional)</span></summary>
+                <p className="bk-pet-profile-note">Quanto mais a Mariana souber, mais seguro o atendimento fica. Os campos são opcionais e ficam salvos neste navegador para as próximas reservas.</p>
+                <div className="bk-form-grid">
+                  <Field label="Raça ou tipo" htmlFor="bk-breed"><input id="bk-breed" value={petProfile.breed || ""} onChange={event => updateProfile("breed", event.target.value.slice(0, 40))} placeholder="Ex.: SRD, persa" /></Field>
+                  <Field label="Idade" htmlFor="bk-age"><input id="bk-age" value={petProfile.age || ""} onChange={event => updateProfile("age", event.target.value.slice(0, 20))} placeholder="Ex.: 3 anos" /></Field>
+                  <Field label="Peso" htmlFor="bk-weight"><input id="bk-weight" value={petProfile.weight || ""} onChange={event => updateProfile("weight", event.target.value.slice(0, 20))} placeholder="Ex.: 6 kg" /></Field>
+                  <Field label="Sexo" htmlFor="bk-sex">
+                    <select id="bk-sex" value={petProfile.sex || ""} onChange={event => updateProfile("sex", event.target.value)}>
+                      <option value="">Não informar</option><option>Fêmea</option><option>Macho</option>
+                    </select>
+                  </Field>
+                  <Field label="Porte" htmlFor="bk-size">
+                    <select id="bk-size" value={petProfile.size || ""} onChange={event => updateProfile("size", event.target.value)}>
+                      <option value="">Não informar</option><option>Pequeno</option><option>Médio</option><option>Grande</option>
+                    </select>
+                  </Field>
+                  <Field label="Castrado" htmlFor="bk-neutered">
+                    <select id="bk-neutered" value={petProfile.neutered || ""} onChange={event => updateProfile("neutered", event.target.value)}>
+                      <option value="">Não informar</option><option>Sim</option><option>Não</option>
+                    </select>
+                  </Field>
+                  <Field label="Condições de saúde" htmlFor="bk-conditions" wide><textarea id="bk-conditions" rows={2} value={petProfile.conditions || ""} onChange={event => updateProfile("conditions", event.target.value.slice(0, 300))} placeholder="Doenças, cirurgias recentes, limitações..." /></Field>
+                  <Field label="Medicamentos" htmlFor="bk-medications" wide><textarea id="bk-medications" rows={2} value={petProfile.medications || ""} onChange={event => updateProfile("medications", event.target.value.slice(0, 300))} placeholder="Nome, dose, horário e forma de administrar" /></Field>
+                  <Field label="Alergias" htmlFor="bk-allergies" wide><input id="bk-allergies" value={petProfile.allergies || ""} onChange={event => updateProfile("allergies", event.target.value.slice(0, 200))} placeholder="Alimentos, medicamentos, produtos..." /></Field>
+                  <Field label="Veterinário" htmlFor="bk-vet-name"><input id="bk-vet-name" value={petProfile.vetName || ""} onChange={event => updateProfile("vetName", event.target.value.slice(0, 80))} placeholder="Nome da clínica ou vet" /></Field>
+                  <Field label="Telefone do veterinário" htmlFor="bk-vet-phone"><input id="bk-vet-phone" type="tel" value={petProfile.vetPhone || ""} onChange={event => updateProfile("vetPhone", event.target.value.slice(0, 30))} placeholder="(11) 0000-0000" /></Field>
+                  <Field label="Contato de emergência" htmlFor="bk-em-name"><input id="bk-em-name" value={petProfile.emergencyName || ""} onChange={event => updateProfile("emergencyName", event.target.value.slice(0, 80))} placeholder="Nome e parentesco" /></Field>
+                  <Field label="Telefone de emergência" htmlFor="bk-em-phone"><input id="bk-em-phone" type="tel" value={petProfile.emergencyPhone || ""} onChange={event => updateProfile("emergencyPhone", event.target.value.slice(0, 30))} placeholder="(11) 99999-9999" /></Field>
+                  <Field label="Rotina de alimentação" htmlFor="bk-feeding" wide><textarea id="bk-feeding" rows={2} value={petProfile.feeding || ""} onChange={event => updateProfile("feeding", event.target.value.slice(0, 300))} placeholder="Ração, quantidade, horários, petiscos permitidos" /></Field>
+                  <Field label="Passeios e rotina" htmlFor="bk-walk" wide><textarea id="bk-walk" rows={2} value={petProfile.walk || ""} onChange={event => updateProfile("walk", event.target.value.slice(0, 200))} placeholder="Horários, coleira/peitoral, comportamento na rua" /></Field>
+                  <Field label="Acesso à casa" htmlFor="bk-access" wide><textarea id="bk-access" rows={2} value={petProfile.access || ""} onChange={event => updateProfile("access", event.target.value.slice(0, 300))} placeholder="Chave, portaria, senha, onde ficam os itens do pet" /></Field>
+                  <Field label="Outras observações" htmlFor="bk-notes" wide><textarea id="bk-notes" rows={2} value={petProfile.notes || ""} onChange={event => updateProfile("notes", event.target.value.slice(0, 300))} placeholder="Medos, manias, sons que assustam, onde gosta de dormir" /></Field>
+                </div>
+              </details>
             </fieldset>
 
             {notice && <Notice tone="error">{notice}</Notice>}

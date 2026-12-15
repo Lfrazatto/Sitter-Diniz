@@ -1,4 +1,4 @@
-import { confirmBooking, error, isAdmin, json, now, publicBooking, readJson } from "../_lib.js";
+import { confirmBooking, ensureBookingExtras, error, isAdmin, json, now, publicBooking, readJson } from "../_lib.js";
 import { scheduleEmailEvent } from "../_email.js";
 import { ensurePaymentSchema } from "../_infinitepay.js";
 import { requestRefund } from "../_refund.js";
@@ -17,10 +17,20 @@ export async function onRequestPatch({ request, env, ctx }) {
   const body = await readJson(request);
   const code = String(body?.code || "").trim().toUpperCase();
   const action = String(body?.action || "");
-  if (!code || !["cancel", "delete", "mark_paid", "mark_confirmed"].includes(action)) return error("Ação administrativa inválida.");
+  if (!code || !["cancel", "delete", "mark_paid", "mark_confirmed", "mark_completed"].includes(action)) return error("Ação administrativa inválida.");
+  await ensureBookingExtras(env);
   const row = await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 LIMIT 1").bind(code).first();
   if (!row) return error("Agendamento não encontrado.", 404);
   const updatedAt = now();
+
+  if (action === "mark_completed") {
+    if (row.status === "cancelled") return error("Reserva cancelada não pode ser concluída.", 409);
+    if (row.completed_at) return json({ booking: publicBooking(row), message: "Este atendimento já estava marcado como concluído." });
+    await env.DB.prepare("UPDATE bookings SET completed_at = ?1, updated_at = ?1 WHERE code = ?2").bind(updatedAt, code).run();
+    await env.DB.prepare("INSERT INTO admin_audit (id, action, booking_code, created_at) VALUES (?1, 'complete_booking', ?2, ?3)").bind(crypto.randomUUID(), code, updatedAt).run();
+    await scheduleEmailEvent(ctx, env, code, "tutor_review_invite");
+    return json({ booking: publicBooking({ ...row, completed_at: updatedAt }), message: row.email ? "Atendimento concluído. O convite de avaliação foi enviado para o e-mail do tutor." : "Atendimento concluído. Não há e-mail do tutor cadastrado para enviar o convite." });
+  }
 
   if (action === "delete") {
     if (["paid", "refund_pending"].includes(row.payment_status)) return error("Cancele o atendimento primeiro para solicitar o reembolso antes de apagar o registro.", 409);

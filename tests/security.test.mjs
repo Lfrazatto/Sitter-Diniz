@@ -7,6 +7,9 @@ import { onRequestPost as login } from "../functions/api/admin/login.js";
 import { onRequest as apiNotFound } from "../functions/api/[[path]].js";
 import { onRequestPost as startPayment } from "../functions/api/payments.js";
 import { checkPayment } from "../functions/api/_infinitepay.js";
+import { onRequestPatch as adminBookings } from "../functions/api/admin/bookings.js";
+import { createAdminSession } from "../functions/api/_lib.js";
+import { scheduleEmailEvent } from "../functions/api/_email.js";
 
 function d1Adapter(db) {
   return {
@@ -190,4 +193,29 @@ test("checkPayment tenta de novo quando a InfinitePay falha uma vez", async () =
   const result = await checkPayment(env, { orderNsu: "DS-1", transactionNsu: "abc", slug: "xyz" });
   assert.equal(result.paid, true);
   assert.equal(calls, 2);
+});
+
+test("e-mail do tutor é validado, gera eventos próprios e convite de avaliação ao concluir", async () => {
+  const invalid = await book({ email: "invalido" });
+  assert.equal(invalid.response.status, 400);
+
+  await book({ email: "tutor@exemplo.com" });
+  confirm();
+  const code = db.prepare("SELECT code FROM bookings LIMIT 1").get().code;
+  await scheduleEmailEvent(ctx, env, code, "booking_confirmed");
+  const events = db.prepare("SELECT event_type FROM notification_events").all().map((row) => row.event_type);
+  assert.ok(events.includes("tutor_booking_received"), "tutor recebe o pedido de reserva");
+  assert.ok(events.includes("tutor_booking_confirmed"), "tutor recebe a confirmação");
+
+  const cookie = `diniz_admin=${await createAdminSession(env.SESSION_SECRET)}`;
+  const response = await adminBookings({
+    request: new Request("https://site/api/admin/bookings", { method: "PATCH", headers: { "content-type": "application/json", cookie }, body: JSON.stringify({ code, action: "mark_completed" }) }),
+    env,
+    ctx,
+  });
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.ok(payload.booking.completedAt);
+  const invite = db.prepare("SELECT event_type FROM notification_events WHERE event_type = 'tutor_review_invite'").get();
+  assert.ok(invite, "convite de avaliação enfileirado");
 });

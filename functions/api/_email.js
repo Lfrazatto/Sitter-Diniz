@@ -11,7 +11,23 @@ const EVENT_LABELS = {
   payment_refunded: "Pagamento reembolsado",
   refund_reminder_24h: "Lembrete: reembolso pendente há 24 horas",
   refund_reminder_72h: "Lembrete: reembolso pendente há 72 horas",
+  tutor_booking_received: "Tutor: pedido de reserva recebido",
+  tutor_booking_confirmed: "Tutor: reserva confirmada",
+  tutor_booking_cancelled: "Tutor: reserva cancelada",
+  tutor_review_invite: "Tutor: convite para avaliar o atendimento",
 };
+
+/** Eventos enviados ao tutor (usam o e-mail salvo na reserva). */
+export const TUTOR_EVENTS = ["tutor_booking_received", "tutor_booking_confirmed", "tutor_booking_cancelled", "tutor_review_invite"];
+
+const TUTOR_AUTO = {
+  new_booking: "tutor_booking_received",
+  booking_confirmed: "tutor_booking_confirmed",
+  payment_confirmed: "tutor_booking_confirmed",
+  booking_cancelled: "tutor_booking_cancelled",
+};
+
+const SITE_URL = "https://pet-amor.pages.dev";
 
 export const EMAIL_EVENTS = Object.keys(EVENT_LABELS);
 
@@ -119,7 +135,36 @@ function subjectFor(event, row) {
   return `[${prefix}] Pet Sitter${event === "new_booking" && row.customer_name ? ` — ${row.customer_name}` : ""}`;
 }
 
+function tutorEmail(event, row) {
+  const site = SITE_URL;
+  const whatsapp = "https://wa.me/5511933753207";
+  const title = {
+    tutor_booking_received: "Recebemos seu pedido de reserva",
+    tutor_booking_confirmed: "Sua reserva está confirmada",
+    tutor_booking_cancelled: "Sua reserva foi cancelada",
+    tutor_review_invite: "Como foi o atendimento do seu pet?",
+  }[event] || "Diniz Sitter";
+  const intro = {
+    tutor_booking_received: `Oi, ${escapeHtml(row.customer_name)}! O horário de ${escapeHtml(row.pet_name)} ficou segurado por 30 minutos enquanto o pagamento é concluído.`,
+    tutor_booking_confirmed: `Oi, ${escapeHtml(row.customer_name)}! O pagamento foi aprovado e o atendimento de ${escapeHtml(row.pet_name)} está confirmado.`,
+    tutor_booking_cancelled: `Oi, ${escapeHtml(row.customer_name)}. O atendimento de ${escapeHtml(row.pet_name)} em ${date(row.appointment_date)} foi cancelado.`,
+    tutor_review_invite: `Oi, ${escapeHtml(row.customer_name)}! Esperamos que o atendimento de ${escapeHtml(row.pet_name)} tenha corrido bem. Sua opinião ajuda outras famílias a confiarem na Diniz Sitter.`,
+  }[event] || "";
+  const cta = event === "tutor_review_invite"
+    ? `<a href="${site}/avaliacoes#compartilhar" style="display:inline-block;background:#7b334b;color:#fff;text-decoration:none;padding:12px 20px;border-radius:999px;font-weight:bold">Contar minha experiência</a>`
+    : `<a href="${site}/meus-agendamentos" style="display:inline-block;background:#7b334b;color:#fff;text-decoration:none;padding:12px 20px;border-radius:999px;font-weight:bold">Ver minha reserva</a>`;
+  const html = `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#fffaf7;font-family:Arial,sans-serif;color:#392b2d"><div style="max-width:620px;margin:0 auto;padding:28px 18px"><div style="background:#7b334b;color:#fff;padding:22px 24px;border-radius:14px 14px 0 0"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.8">Diniz Sitter</div><h1 style="font-size:24px;margin:10px 0 0">${title}</h1></div><div style="background:#fff;border:1px solid #ead8d4;border-top:0;padding:24px;border-radius:0 0 14px 14px"><p style="font-size:15px;line-height:1.6">${intro}</p><table style="width:100%;border-collapse:collapse;font-size:14px;margin:16px 0"><tr><td style="padding:5px 0;color:#866f70;width:140px">Código</td><td style="padding:5px 0"><b>${escapeHtml(row.code)}</b></td></tr><tr><td style="padding:5px 0;color:#866f70">Pet</td><td style="padding:5px 0">${escapeHtml(row.pet_name)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Serviços</td><td style="padding:5px 0">${escapeHtml(row.service_label)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Data e horários</td><td style="padding:5px 0">${date(row.appointment_date)} · ${escapeHtml(times(row))}</td></tr><tr><td style="padding:5px 0;color:#866f70">Valor</td><td style="padding:5px 0">${money(row.total_cents)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Pagamento</td><td style="padding:5px 0">${escapeHtml(row.payment_status || "pending")}</td></tr></table><p style="margin:22px 0">${cta}</p><p style="font-size:13px;color:#866f70;line-height:1.6">Atendimento: segunda a sexta, das 8h às 19h; sábado, das 8h às 15h. Domingo fechado. Dúvidas? <a href="${whatsapp}" style="color:#7b334b">Fale com a Mariana no WhatsApp</a>.</p><p style="font-size:12px;color:#a08b8c">Você recebeu este e-mail porque fez uma reserva no site da Diniz Sitter. Para correções ou exclusão dos seus dados, responda esta mensagem.</p></div></div></body></html>`;
+  const subject = {
+    tutor_booking_received: `[Diniz Sitter] Pedido de reserva ${row.code} recebido`,
+    tutor_booking_confirmed: `[Diniz Sitter] Reserva ${row.code} confirmada`,
+    tutor_booking_cancelled: `[Diniz Sitter] Reserva ${row.code} cancelada`,
+    tutor_review_invite: `[Diniz Sitter] Como foi o atendimento de ${row.pet_name}?`,
+  }[event] || `[Diniz Sitter] ${row.code}`;
+  return { subject, html };
+}
+
 export function buildEmail(event, row) {
+  if (TUTOR_EVENTS.includes(event)) return tutorEmail(event, row);
   const label = EVENT_LABELS[event] || event;
   const cancellation = event === "booking_cancelled" ? `<div style="margin-top:16px;padding:12px;background:#fff1f0;border-radius:8px"><b>Motivo do cancelamento</b><br>${escapeHtml(row.cancellation_reason || "Não informado")}</div>` : "";
   const reminderHours = event === "refund_reminder_72h" ? "72 horas" : event === "refund_reminder_24h" ? "24 horas" : "";
@@ -161,13 +206,14 @@ export async function processEmailEvent(env, eventId) {
   if (preference?.value === "false") return;
   const config = resendConfig(env);
   const globalSetting = await env.DB.prepare("SELECT value FROM notification_settings WHERE key = 'email_enabled' LIMIT 1").first();
-  const recipient = await notificationRecipient(env);
-  if (!config.enabled || globalSetting?.value === "false" || !config.apiKey || !config.from || !recipient) return;
+  const isTutor = TUTOR_EVENTS.includes(event.event_type);
   const row = await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 LIMIT 1").bind(event.booking_code).first();
   if (!row) return;
+  const recipient = isTutor ? String(row.email || "").trim().toLowerCase() : await notificationRecipient(env);
+  if (!config.enabled || globalSetting?.value === "false" || !config.apiKey || !config.from || !recipient) return;
   // Eventos de pré-reserva precisam sair antes do pagamento; confirmação e reembolso exigem estado pago.
-  const alwaysAllowed = ["new_booking", "payment_pending", "payment_failed", "booking_cancelled"].includes(event.event_type);
-  const requiresPaid = ["booking_confirmed", "payment_confirmed", "payment_refunded"].includes(event.event_type);
+  const alwaysAllowed = ["new_booking", "payment_pending", "payment_failed", "booking_cancelled", "tutor_booking_received", "tutor_booking_cancelled"].includes(event.event_type);
+  const requiresPaid = ["booking_confirmed", "payment_confirmed", "payment_refunded", "tutor_booking_confirmed"].includes(event.event_type);
   if (!alwaysAllowed && requiresPaid && row.payment_status !== "paid" && !["refunded", "refund_pending"].includes(row.payment_status)) return;
   const built = buildEmail(event.event_type, row);
   const attemptedAt = now();
@@ -207,6 +253,20 @@ export async function scheduleEmailEvent(ctx, env, bookingCode, eventType) {
     await ensureEmailSchema(env);
     const preference = await env.DB.prepare("SELECT value FROM notification_settings WHERE key = ?1 LIMIT 1").bind(`event_${eventType}`).first();
     if (preference?.value === "false") return;
+    // O tutor recebe uma versão própria do e-mail, sem dados internos da administração.
+    if (!TUTOR_EVENTS.includes(eventType) && TUTOR_AUTO[eventType]) {
+      const booking = await env.DB.prepare("SELECT email FROM bookings WHERE code = ?1 LIMIT 1").bind(bookingCode).first();
+      if (booking?.email) {
+        const tutorPreference = await env.DB.prepare("SELECT value FROM notification_settings WHERE key = ?1 LIMIT 1").bind(`event_${TUTOR_AUTO[eventType]}`).first();
+        if (tutorPreference?.value !== "false") {
+          const tutorId = crypto.randomUUID();
+          const at = now();
+          await env.DB.prepare("INSERT OR IGNORE INTO notification_events (id, booking_code, event_type, channel, status, created_at, updated_at) VALUES (?1, ?2, ?3, 'email', 'pending', ?4, ?4)").bind(tutorId, bookingCode, TUTOR_AUTO[eventType], at).run();
+          const tutorRow = await env.DB.prepare("SELECT id FROM notification_events WHERE booking_code = ?1 AND event_type = ?2 AND channel = 'email' LIMIT 1").bind(bookingCode, TUTOR_AUTO[eventType]).first();
+          if (tutorRow?.id && ctx?.waitUntil) ctx.waitUntil(processEmailEvent(env, tutorRow.id));
+        }
+      }
+    }
     const createdAt = now();
     const id = crypto.randomUUID();
     await env.DB.prepare("INSERT OR IGNORE INTO notification_events (id, booking_code, event_type, channel, status, created_at, updated_at) VALUES (?1, ?2, ?3, 'email', 'pending', ?4, ?4)").bind(id, bookingCode, eventType, createdAt).run();

@@ -7,9 +7,11 @@ import {
   busyTimesForDate,
   configuredServices,
   error,
+  ensureBookingExtras,
   expireStaleHolds,
   json,
   normalizePhone,
+  sanitizePetProfile,
   normalizeTimes,
   now,
   clientIp,
@@ -87,11 +89,13 @@ export async function onRequestPost({ request, env, ctx }) {
   // novas antes de qualquer INSERT; a criação é idempotente.
   await ensurePaymentSchema(env);
   await ensureEmailSchema(env);
+  await ensureBookingExtras(env);
   const body = await readJson(request);
   if (!body) return error("Dados inválidos.");
 
   const customerName = String(body.customerName || "").trim().slice(0, 100);
   const phone = normalizePhone(body.phone);
+  const email = String(body.email || "").trim().toLowerCase().slice(0, 120);
   const petName = String(body.petName || "").trim().slice(0, 80);
   const petType = String(body.petType || "").trim().slice(0, 30);
   const address = {
@@ -110,6 +114,8 @@ export async function onRequestPost({ request, env, ctx }) {
   if (!customerName || phone.length < 10 || !petName || !petType || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !times.length || !ids.length) {
     return error("Preencha nome, WhatsApp, pet, tipo de animal, serviço, data e pelo menos um horário.");
   }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return error("Informe um e-mail válido para receber a confirmação.");
+  const petProfile = sanitizePetProfile(body.petProfile);
   if (!/^\d{5}-?\d{3}$/.test(address.cep)) return error("Informe um CEP válido no formato 00000-000.");
   if (!address.state) return error("Informe o estado do local do atendimento.");
   if (!address.city) return error("Informe a cidade do local do atendimento.");
@@ -150,8 +156,8 @@ export async function onRequestPost({ request, env, ctx }) {
   const serviceLabel = selected.map((service) => service.title).join(" + ");
 
   await env.DB.prepare(
-    `INSERT INTO bookings (id, code, customer_name, phone, pet_name, pet_type, services_json, service_label, appointment_date, appointment_time, appointment_times_json, total_cents, payment_cents, status, payment_status, cancellation_token_hash, hold_token_hash, hold_expires_at, created_at, updated_at, address_cep, address_state, address_city, address_neighborhood, address_street, address_number, address_complement, address_reference)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'awaiting_payment', 'pending', ?14, ?15, ?16, ?17, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)`,
+    `INSERT INTO bookings (id, code, customer_name, phone, pet_name, pet_type, services_json, service_label, appointment_date, appointment_time, appointment_times_json, total_cents, payment_cents, status, payment_status, cancellation_token_hash, hold_token_hash, hold_expires_at, created_at, updated_at, address_cep, address_state, address_city, address_neighborhood, address_street, address_number, address_complement, address_reference, email, pet_profile_json)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'awaiting_payment', 'pending', ?14, ?15, ?16, ?17, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27)`,
   )
     .bind(
       crypto.randomUUID(),
@@ -179,6 +185,8 @@ export async function onRequestPost({ request, env, ctx }) {
       address.number,
       address.complement || null,
       address.reference || null,
+      email || null,
+      petProfile ? JSON.stringify(petProfile) : null,
     )
     .run();
 

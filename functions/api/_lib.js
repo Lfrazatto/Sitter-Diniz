@@ -354,6 +354,9 @@ export function publicBooking(row) {
     createdAt: row.created_at,
     paidAt: row.paid_at || null,
     cancelledAt: row.cancelled_at,
+    completedAt: row.completed_at || null,
+    email: row.email || null,
+    petProfile: (() => { try { return row.pet_profile_json ? JSON.parse(row.pet_profile_json) : null; } catch { return null; } })(),
     address: row.address_cep || row.address_city || row.address_street ? {
       cep: row.address_cep || "",
       state: row.address_state || "",
@@ -387,6 +390,9 @@ export function publicBookingSummary(row) {
     createdAt: row.created_at,
     paidAt: row.paid_at || null,
     cancelledAt: row.cancelled_at,
+    completedAt: row.completed_at || null,
+    email: row.email || null,
+    petProfile: (() => { try { return row.pet_profile_json ? JSON.parse(row.pet_profile_json) : null; } catch { return null; } })(),
     address: null,
   };
 }
@@ -448,4 +454,56 @@ export function validatePixKey(key, keyType) {
   if (type === "EMAIL") return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   if (type === "TELEFONE") return /^\+?\d{10,15}$/.test(value.replace(/[ ()-]/g, ""));
   return /^[0-9a-fA-F-]{20,50}$/.test(value);
+}
+
+/* ------------------------------------------------------------------ *
+ * Evolução do banco sem migração manual: colunas do tutor e ficha do pet.
+ * O D1 de produção não tem acesso de escrita fora do runtime, então as
+ * colunas são criadas de forma idempotente na primeira reserva.
+ * ------------------------------------------------------------------ */
+const bookingExtrasReady = new WeakMap();
+
+export async function ensureBookingExtras(env) {
+  if (!env?.DB) return false;
+  const cached = bookingExtrasReady.get(env.DB);
+  if (cached) return cached;
+  const pending = (async () => {
+    const columns = {
+      email: "TEXT",
+      pet_profile_json: "TEXT",
+      completed_at: "TEXT",
+      review_invited_at: "TEXT",
+      cancellation_reason: "TEXT",
+      cancelled_at: "TEXT",
+    };
+    const info = await env.DB.prepare("PRAGMA table_info(bookings)").all();
+    const existing = new Set((info.results || []).map((column) => column.name));
+    for (const [name, type] of Object.entries(columns)) {
+      if (existing.has(name)) continue;
+      try { await env.DB.prepare(`ALTER TABLE bookings ADD COLUMN ${name} ${type}`).run(); } catch { /* outra instância já criou */ }
+    }
+    return true;
+  })().catch(() => {
+    bookingExtrasReady.delete(env.DB);
+    return false;
+  });
+  bookingExtrasReady.set(env.DB, pending);
+  return pending;
+}
+
+/** Ficha do pet: apenas campos conhecidos, texto curto e tamanho limitado. */
+export const PET_PROFILE_FIELDS = {
+  breed: 40, age: 20, weight: 20, sex: 20, size: 20, neutered: 20,
+  conditions: 300, medications: 300, allergies: 200, vetName: 80, vetPhone: 30,
+  emergencyName: 80, emergencyPhone: 30, feeding: 300, walk: 200, access: 300, notes: 300,
+};
+
+export function sanitizePetProfile(value) {
+  if (!value || typeof value !== "object") return null;
+  const profile = {};
+  for (const [field, limit] of Object.entries(PET_PROFILE_FIELDS)) {
+    const text = String(value[field] ?? "").trim().slice(0, limit);
+    if (text) profile[field] = text;
+  }
+  return Object.keys(profile).length ? profile : null;
 }

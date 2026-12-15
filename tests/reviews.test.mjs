@@ -85,7 +85,8 @@ test("honeypot aceita sem gravar e limita tentativas por IP", async () => {
   const bot = await submit({ website: "http://spam" }, { "cf-connecting-ip": "198.51.100.50" });
   assert.equal(bot.status, 200);
   const table = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'reviews'").get();
-  assert.equal(table, undefined, "honeypot não deve criar nem gravar avaliações");
+  const total = table ? db.prepare("SELECT COUNT(*) AS total FROM reviews").get().total : 0;
+  assert.equal(total, 0, "honeypot não pode gravar avaliações");
   for (let index = 0; index < 3; index += 1) assert.equal((await submit()).status, 201);
   const blocked = await submit();
   assert.equal(blocked.status, 429);
