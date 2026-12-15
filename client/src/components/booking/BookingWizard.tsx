@@ -1,0 +1,595 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Clock3, CreditCard, Loader2, MapPin, MessageCircle, PawPrint, QrCode, ShieldCheck, Sparkles } from "lucide-react";
+import ProgressSteps from "./ProgressSteps";
+import ServiceCard from "./ServiceCard";
+import SummaryPanel from "./SummaryPanel";
+import BookingCalendar from "./BookingCalendar";
+import TimeSlots from "./TimeSlots";
+import AnimatedMoney from "./AnimatedMoney";
+import { Field, Notice, StatusPanel } from "./ui";
+import {
+  defaultServices, formatDate, formatDateLong, maskCep, maskPhone, maxBookingDate, money, paymentStatusText,
+  readApiResponse, rememberSavedBooking, tomorrow, type Address, type Booking, type Diagnosis, type Hold, type PaymentTransaction, type Service,
+} from "@/lib/booking";
+
+const stepTitles = ["Escolha seus serviços", "Escolha a data e os horários", "Seus dados", "Pagamento seguro"];
+const stepShort = ["Serviços", "Data e horários", "Seus dados", "Pagamento"];
+
+type FormState = { customerName: string; phone: string; petName: string; petType: string; otherPetType: string; address: Address };
+type Errors = Partial<Record<"customerName" | "phone" | "petName" | "petType" | "cep" | "state" | "city" | "neighborhood" | "street" | "number", string>>;
+
+const emptyAddress: Address = { cep: "", state: "", city: "", neighborhood: "", street: "", number: "", complement: "", reference: "" };
+const emptyForm: FormState = { customerName: "", phone: "", petName: "", petType: "Cães", otherPetType: "", address: emptyAddress };
+
+export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
+  const [services, setServices] = useState<Service[]>(defaultServices);
+  const [selected, setSelected] = useState<string[]>(["viagem"]);
+  const [date, setDate] = useState(tomorrow);
+  const [times, setTimes] = useState<string[]>(["10:00"]);
+  const [bookedTimes, setBookedTimes] = useState<string[]>([]);
+  const [slotsLoading, setSlotsLoading] = useState(true);
+  const [step, setStep] = useState(1);
+  const [notice, setNotice] = useState("");
+  const [form, setForm] = useState<FormState>(emptyForm);
+  const [errors, setErrors] = useState<Errors>({});
+  const [cepStatus, setCepStatus] = useState<"" | "loading" | "ok" | "error">("");
+  const [hold, setHold] = useState<Hold | null>(null);
+  const [booking, setBooking] = useState<Booking | null>(null);
+  const [paymentTransaction, setPaymentTransaction] = useState<PaymentTransaction | null>(null);
+  const [paymentNotice, setPaymentNotice] = useState("");
+  const [paymentDiagnosis, setPaymentDiagnosis] = useState<Diagnosis | null>(null);
+  const [paymentLoading, setPaymentLoading] = useState<"PIX" | "CREDIT_CARD" | "REFRESH" | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [remaining, setRemaining] = useState("");
+  const [paid, setPaid] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(1);
+
+  const minDate = tomorrow();
+  const maxDate = maxBookingDate();
+
+  useEffect(() => {
+    fetch("/api/settings")
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (data?.services) {
+          setServices(defaultServices.map(service => {
+            const updated = data.services.find((item: { id: string }) => item.id === service.id);
+            return updated ? { ...service, price: updated.priceCents / 100, duration: updated.duration } : service;
+          }));
+        }
+      })
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("service");
+    if (requested && defaultServices.some(service => service.id === requested)) {
+      setSelected([requested]);
+      window.setTimeout(() => document.getElementById("agendamento")?.scrollIntoView({ behavior: "smooth" }), 120);
+    }
+  }, []);
+
+  // ViaCEP: preenche endereço a partir do CEP digitado.
+  useEffect(() => {
+    const digits = form.address.cep.replace(/\D/g, "");
+    if (digits.length !== 8) { setCepStatus(""); return; }
+    const controller = new AbortController();
+    setCepStatus("loading");
+    fetch(`https://viacep.com.br/ws/${digits}/json/`, { signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (data && !data.erro) {
+          setCepStatus("ok");
+          setForm(current => ({ ...current, address: { ...current.address, state: data.uf || current.address.state, city: data.localidade || current.address.city, neighborhood: data.bairro || current.address.neighborhood, street: data.logradouro || current.address.street } }));
+          setErrors(current => ({ ...current, cep: undefined, state: undefined, city: undefined, neighborhood: undefined, street: undefined }));
+        } else {
+          setCepStatus("error");
+        }
+      })
+      .catch((error: unknown) => {
+        if ((error as Error)?.name !== "AbortError") setCepStatus("error");
+      });
+    return () => controller.abort();
+  }, [form.address.cep]);
+
+  useEffect(() => {
+    let active = true;
+    setSlotsLoading(true);
+    fetch(`/api/bookings?date=${encodeURIComponent(date)}`)
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (!active) return;
+        const busy: string[] = data?.bookedTimes || [];
+        setBookedTimes(busy);
+        setTimes(current => current.filter(time => !busy.includes(time)));
+      })
+      .catch(() => { if (active) setBookedTimes([]); })
+      .finally(() => { if (active) setSlotsLoading(false); });
+    return () => { active = false; };
+  }, [date]);
+
+  const selectedServices = useMemo(() => services.filter(service => selected.includes(service.id)), [services, selected]);
+  const perVisit = useMemo(() => selectedServices.reduce((sum, service) => sum + service.price, 0), [selectedServices]);
+  const duration = useMemo(() => selectedServices.reduce((sum, service) => sum + service.duration, 0), [selectedServices]);
+  const visits = Math.max(1, times.length);
+  const total = perVisit * visits;
+
+  // Anúncio e foco ao trocar de etapa (acessibilidade).
+  useEffect(() => {
+    if (previousStep.current === step) return;
+    previousStep.current = step;
+    headingRef.current?.focus({ preventScroll: true });
+    if (step <= 4) {
+      const card = document.querySelector(".bk-card");
+      card?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+    }
+  }, [step]);
+
+  // Contagem regressiva do hold de 30 minutos.
+  useEffect(() => {
+    if (!hold?.expiresAt || step !== 4) return;
+    const update = () => {
+      const diff = Date.parse(hold.expiresAt) - Date.now();
+      if (diff <= 0) { setRemaining("expirado"); return; }
+      const minutes = Math.floor(diff / 60000);
+      const seconds = Math.floor((diff % 60000) / 1000);
+      setRemaining(`${minutes}min ${String(seconds).padStart(2, "0")}s`);
+    };
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [hold, step]);
+
+  // Consulta automática do pagamento enquanto o checkout está aberto.
+  useEffect(() => {
+    if (!hold?.token || step !== 4 || paid) return;
+    let active = true;
+    const poll = async () => {
+      try {
+        const response = await fetch(`/api/payments?token=${encodeURIComponent(hold.token)}`);
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!active) return;
+        const latest = data.transactions?.[0];
+        if (latest) setPaymentTransaction(latest);
+        if (data.confirmed && data.booking) markPaid(data);
+      } catch { /* tenta no próximo ciclo */ }
+    };
+    const timer = window.setInterval(poll, 6000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [hold, step, paid]);
+
+  function markPaid(data: Record<string, any>) {
+    const confirmed = data.booking as Booking;
+    if (!confirmed) return;
+    setBooking(confirmed);
+    setPaid(true);
+    setStep(5);
+    rememberSavedBooking(hold?.token, confirmed.code, form.petName || confirmed.petName);
+    onSaved?.();
+  }
+
+  const goTo = (next: number) => { setNotice(""); setStep(next); };
+
+  const toggleService = (id: string) => {
+    setNotice("");
+    setSelected(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
+  };
+
+  const changeDate = (value: string) => {
+    setNotice("");
+    setDate(value);
+    setTimes([]);
+  };
+
+  const toggleTime = (value: string) => {
+    setNotice("");
+    setTimes(current => current.includes(value) ? current.filter(item => item !== value) : [...current, value].sort());
+  };
+
+  function validate(): Errors {
+    const next: Errors = {};
+    if (form.customerName.trim().length < 2) next.customerName = "Informe seu nome completo.";
+    if (form.phone.replace(/\D/g, "").length < 10) next.phone = "Informe um WhatsApp válido com DDD.";
+    if (!form.petName.trim()) next.petName = "Como o seu pet se chama?";
+    if (form.petType === "Outros" && !form.otherPetType.trim()) next.petType = "Conte qual é o tipo do animal.";
+    if (!/^\d{5}-?\d{3}$/.test(form.address.cep)) next.cep = "Informe um CEP válido (00000-000).";
+    if (!form.address.state.trim()) next.state = "Informe o estado.";
+    if (!form.address.city.trim()) next.city = "Informe a cidade.";
+    if (!form.address.neighborhood.trim()) next.neighborhood = "Informe o bairro.";
+    if (!form.address.street.trim()) next.street = "Informe a rua ou avenida.";
+    if (!form.address.number.trim()) next.number = "Informe o número.";
+    return next;
+  }
+
+  function updateField<K extends keyof FormState>(key: K, value: FormState[K], errorKey?: keyof Errors) {
+    setForm(current => ({ ...current, [key]: value }));
+    if (errorKey) setErrors(current => ({ ...current, [errorKey]: undefined }));
+  }
+
+  function updateAddress<K extends keyof Address>(key: K, value: string, errorKey?: keyof Errors) {
+    setForm(current => ({ ...current, address: { ...current.address, [key]: value } }));
+    if (errorKey) setErrors(current => ({ ...current, [errorKey]: undefined }));
+  }
+
+  async function submitBooking() {
+    setNotice("");
+    if (!times.length) { setStep(2); setNotice("Escolha pelo menos um horário."); return; }
+    const found = validate();
+    setErrors(found);
+    if (Object.keys(found).length) {
+      setNotice("Revise os campos destacados para continuar.");
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(".bk-field.has-error input, .bk-field.has-error select")?.focus());
+      return;
+    }
+    const petType = form.petType === "Outros" ? form.otherPetType.trim() : form.petType;
+    const address = form.address;
+    setSubmitting(true);
+    try {
+      const response = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...form, petType, address: { ...address, cep: address.cep.replace(/\D/g, "").replace(/(\d{5})(\d{3})/, "$1-$2") }, services: selected, times, date }),
+      });
+      const data = await readApiResponse(response);
+      if (!response.ok) {
+        if (data.code === "slot_conflict") {
+          setStep(2);
+          setNotice(data.error || "Esse horário acabou de ser reservado. Escolha outro.");
+          fetch(`/api/bookings?date=${encodeURIComponent(date)}`).then(item => item.ok ? item.json() : null).then(item => setBookedTimes(item?.bookedTimes || [])).catch(() => undefined);
+          return;
+        }
+        throw new Error(data.error || "Não foi possível iniciar o agendamento.");
+      }
+      setHold(data.hold);
+      setStep(4);
+      setPaymentNotice("Escolha Pix ou cartão. Você será levado ao checkout seguro da InfinitePay e o horário fica segurado por 30 minutos.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Não foi possível iniciar o agendamento.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function startPayment(method: "PIX" | "CREDIT_CARD") {
+    const activeToken = hold?.token;
+    if (!activeToken || paymentLoading) return;
+    setPaymentLoading(method);
+    setPaymentNotice("");
+    setPaymentDiagnosis(null);
+    try {
+      const response = await fetch("/api/payments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: activeToken, method }) });
+      const data = await readApiResponse(response);
+      if (!response.ok) {
+        setPaymentDiagnosis(data.diagnosis || null);
+        throw new Error(data.error || "Não foi possível iniciar o pagamento.");
+      }
+      if (data.paid && data.booking) { markPaid(data); return; }
+      if (data.checkoutUrl) {
+        setPaymentTransaction(data.transaction || null);
+        try { window.sessionStorage.setItem("diniz_checkout_token", activeToken); } catch { /* ignora navegador sem storage */ }
+        setPaymentNotice("Abrindo o checkout seguro da InfinitePay...");
+        window.location.assign(data.checkoutUrl);
+        return;
+      }
+      setPaymentTransaction(data.transaction || null);
+      setPaymentNotice("Cobrança criada. A reserva será confirmada assim que o pagamento for validado pela InfinitePay.");
+    } catch (error) {
+      setPaymentNotice(error instanceof Error ? error.message : "Não foi possível iniciar o pagamento.");
+    } finally {
+      setPaymentLoading(null);
+    }
+  }
+
+  async function refreshPayment() {
+    if (!hold?.token || paymentLoading) return;
+    setPaymentLoading("REFRESH");
+    try {
+      const response = await fetch(`/api/payments?token=${encodeURIComponent(hold.token)}&refresh=1`);
+      const data = await readApiResponse(response);
+      const latest = data.transactions?.[0];
+      if (latest) setPaymentTransaction(latest);
+      if (data.confirmed && data.booking) markPaid(data);
+      else setPaymentNotice("O pagamento ainda não foi identificado. A confirmação automática pode levar alguns segundos após a aprovação no checkout.");
+    } catch {
+      setPaymentNotice("Não foi possível consultar o pagamento agora.");
+    } finally {
+      setPaymentLoading(null);
+    }
+  }
+
+  function resetBooking() {
+    setHold(null); setBooking(null); setPaid(false); setStep(1);
+    setPaymentTransaction(null); setPaymentNotice(""); setPaymentDiagnosis(null); setNotice("");
+    setSelected(["viagem"]); setTimes(["10:00"]); setDate(tomorrow());
+    setForm(emptyForm); setErrors({}); setRemaining("");
+    window.setTimeout(() => document.getElementById("agendamento")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  }
+
+  const expired = remaining === "expirado";
+  const latestStatus = paymentTransaction?.status || "";
+  const methodLabel = (method: string) => method === "PIX" ? "Pix" : "Cartão de crédito";
+
+  return <section id="agendamento" className="booking-section section-pad">
+    <div className="bk-intro">
+      <div className="bk-intro-copy">
+        <p className="eyebrow"><span className="eyebrow-dot" /> Agendamento fácil e seguro</p>
+        <h2>Reserve um momento<br /><em>de cuidado.</em></h2>
+        <p>Escolha os serviços, um ou mais horários no mesmo dia e pague com Pix ou cartão. A reserva é confirmada somente depois que o pagamento é validado no backend.</p>
+      </div>
+      <ProgressSteps current={step} onNavigate={goTo} />
+    </div>
+
+    <div className={`bk-layout ${step >= 5 ? "is-final" : ""}`}>
+      <div className={`bk-card step-${step}`}>
+        <div className="bk-card-head">
+          <div>
+            <small>{step >= 5 ? "Agendamento concluído" : `Etapa ${step} de 4`}</small>
+            <b ref={headingRef} tabIndex={-1}>{step >= 5 ? "Tudo certo" : stepTitles[step - 1]}</b>
+          </div>
+          <span className="secure-label"><ShieldCheck size={15} aria-hidden="true" /> ambiente seguro</span>
+        </div>
+        <p className="bk-visually-hidden" aria-live="polite">{step <= 4 ? `Etapa ${step} de 4: ${stepShort[step - 1]}` : "Agendamento concluído"}</p>
+
+        {step === 1 && (
+          <div className="bk-body" key="step-1">
+            <div className="bk-body-head">
+              <b>O que o seu pet precisa?</b>
+              <small>Combine quantos serviços quiser — o valor é somado por visita.</small>
+            </div>
+            <div className="bk-services">
+              {services.map(service => (
+                <ServiceCard key={service.id} service={service} selected={selected.includes(service.id)} onToggle={() => toggleService(service.id)} />
+              ))}
+            </div>
+            <div className="bk-inline-total">
+              <span>Valor por visita <small>· {duration} min de cuidado</small></span>
+              <b><AnimatedMoney cents={perVisit * 100} /></b>
+            </div>
+            {notice && <Notice tone="error">{notice}</Notice>}
+            {!selected.length && <Notice>Escolha pelo menos um serviço para continuar.</Notice>}
+            <button type="button" className="bk-button" disabled={!selected.length} onClick={() => goTo(2)}>
+              Escolher data e horários <ArrowRight size={17} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div className="bk-body" key="step-2">
+            <button type="button" className="bk-back" onClick={() => goTo(1)}><ArrowLeft size={15} aria-hidden="true" /> Voltar para serviços</button>
+            <div className="bk-body-head">
+              <b>Quando vamos cuidar dele?</b>
+              <small>Você pode marcar até 6 visitas no mesmo dia.</small>
+            </div>
+            <div className="bk-datetime">
+              <BookingCalendar value={date} min={minDate} max={maxDate} onChange={changeDate} />
+              <TimeSlots value={times} booked={bookedTimes} loading={slotsLoading} onChange={toggleTime} onClear={() => setTimes([])} />
+            </div>
+            <div className="bk-selection-summary">
+              <span><Sparkles size={15} aria-hidden="true" /> {formatDateLong(date)}</span>
+              <b>{times.length ? times.join(" · ") : "escolha os horários"}</b>
+              <small>{times.length} {times.length === 1 ? "visita" : "visitas"} de {duration} min · <AnimatedMoney cents={total * 100} /> no total</small>
+            </div>
+            {notice && <Notice tone="error">{notice}</Notice>}
+            <button type="button" className="bk-button" disabled={!times.length} onClick={() => goTo(3)}>
+              Continuar <ArrowRight size={17} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
+        {step === 3 && (
+          <div className="bk-body" key="step-3">
+            <button type="button" className="bk-back" onClick={() => goTo(2)}><ArrowLeft size={15} aria-hidden="true" /> Voltar para horários</button>
+            <div className="bk-body-head">
+              <b>Quem cuida e onde?</b>
+              <small>Usamos esses dados só para organizar a visita e falar com você.</small>
+            </div>
+
+            <fieldset className="bk-fieldset">
+              <legend>Responsável</legend>
+              <div className="bk-form-grid">
+                <Field label="Seu nome" htmlFor="bk-name" error={errors.customerName}>
+                  <input id="bk-name" value={form.customerName} onChange={event => updateField("customerName", event.target.value, "customerName")} placeholder="Como podemos te chamar?" autoComplete="name" aria-invalid={Boolean(errors.customerName)} aria-describedby={errors.customerName ? "bk-name-error" : undefined} />
+                </Field>
+                <Field label="WhatsApp" htmlFor="bk-phone" error={errors.phone} hint="Com DDD, para combinarmos os detalhes.">
+                  <input id="bk-phone" type="tel" inputMode="numeric" value={form.phone} onChange={event => updateField("phone", maskPhone(event.target.value), "phone")} placeholder="(11) 99999-9999" autoComplete="tel" aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? "bk-phone-error" : undefined} />
+                </Field>
+              </div>
+            </fieldset>
+
+            <fieldset className="bk-fieldset">
+              <legend><MapPin size={15} aria-hidden="true" /> Endereço do atendimento</legend>
+              <div className="bk-form-grid">
+                <Field label="CEP" htmlFor="bk-cep" error={errors.cep} hint={cepStatus === "loading" ? "Buscando endereço..." : cepStatus === "ok" ? "Endereço preenchido pelo ViaCEP." : cepStatus === "error" ? "Não encontramos esse CEP — preencha o endereço." : "Preenchemos o endereço automaticamente."}>
+                  <input id="bk-cep" inputMode="numeric" autoComplete="postal-code" value={form.address.cep} onChange={event => updateAddress("cep", maskCep(event.target.value), "cep")} placeholder="06000-000" maxLength={9} aria-invalid={Boolean(errors.cep)} aria-describedby={errors.cep ? "bk-cep-error" : undefined} />
+                </Field>
+                <Field label="Estado" htmlFor="bk-state" error={errors.state}>
+                  <input id="bk-state" value={form.address.state} onChange={event => updateAddress("state", event.target.value, "state")} placeholder="São Paulo" autoComplete="address-level1" aria-invalid={Boolean(errors.state)} aria-describedby={errors.state ? "bk-state-error" : undefined} />
+                </Field>
+                <Field label="Cidade" htmlFor="bk-city" error={errors.city}>
+                  <input id="bk-city" value={form.address.city} onChange={event => updateAddress("city", event.target.value, "city")} placeholder="Osasco" autoComplete="address-level2" aria-invalid={Boolean(errors.city)} aria-describedby={errors.city ? "bk-city-error" : undefined} />
+                </Field>
+                <Field label="Bairro" htmlFor="bk-neighborhood" error={errors.neighborhood}>
+                  <input id="bk-neighborhood" value={form.address.neighborhood} onChange={event => updateAddress("neighborhood", event.target.value, "neighborhood")} placeholder="Centro" aria-invalid={Boolean(errors.neighborhood)} aria-describedby={errors.neighborhood ? "bk-neighborhood-error" : undefined} />
+                </Field>
+                <Field label="Rua ou avenida" htmlFor="bk-street" error={errors.street} wide>
+                  <input id="bk-street" value={form.address.street} onChange={event => updateAddress("street", event.target.value, "street")} placeholder="Rua Exemplo" autoComplete="address-line1" aria-invalid={Boolean(errors.street)} aria-describedby={errors.street ? "bk-street-error" : undefined} />
+                </Field>
+                <Field label="Número" htmlFor="bk-number" error={errors.number}>
+                  <input id="bk-number" inputMode="numeric" value={form.address.number} onChange={event => updateAddress("number", event.target.value, "number")} placeholder="123" aria-invalid={Boolean(errors.number)} aria-describedby={errors.number ? "bk-number-error" : undefined} />
+                </Field>
+                <Field label="Complemento" htmlFor="bk-complement" optional>
+                  <input id="bk-complement" value={form.address.complement} onChange={event => updateAddress("complement", event.target.value)} placeholder="Casa 2, portão azul" />
+                </Field>
+                <Field label="Ponto de referência" htmlFor="bk-reference" optional wide>
+                  <input id="bk-reference" value={form.address.reference} onChange={event => updateAddress("reference", event.target.value)} placeholder="Próximo ao supermercado" />
+                </Field>
+              </div>
+            </fieldset>
+
+            <fieldset className="bk-fieldset">
+              <legend><PawPrint size={15} aria-hidden="true" /> Sobre o pet</legend>
+              <div className="bk-form-grid">
+                <Field label="Nome do pet" htmlFor="bk-pet" error={errors.petName}>
+                  <input id="bk-pet" value={form.petName} onChange={event => updateField("petName", event.target.value, "petName")} placeholder="Ex.: Mel" autoComplete="off" aria-invalid={Boolean(errors.petName)} aria-describedby={errors.petName ? "bk-pet-error" : undefined} />
+                </Field>
+                <Field label="Animal" htmlFor="bk-pet-type" error={errors.petType}>
+                  <select id="bk-pet-type" value={form.petType} onChange={event => updateField("petType", event.target.value, "petType")} aria-invalid={Boolean(errors.petType)}>
+                    {["Cães", "Gatos", "Calopsitas", "Papagaios", "Agapornis", "Periquitos", "Coelhos", "Hamsters", "Porquinhos-da-índia", "Jabutis", "Outros"].map(type => <option key={type} value={type}>{type}</option>)}
+                  </select>
+                </Field>
+                {form.petType === "Outros" && (
+                  <Field label="Qual animal?" htmlFor="bk-other-pet" error={errors.petType} wide>
+                    <input id="bk-other-pet" value={form.otherPetType} onChange={event => updateField("otherPetType", event.target.value.slice(0, 30), "petType")} placeholder="Ex.: chinchila" maxLength={30} aria-invalid={Boolean(errors.petType)} aria-describedby={errors.petType ? "bk-other-pet-error" : undefined} />
+                  </Field>
+                )}
+              </div>
+            </fieldset>
+
+            {notice && <Notice tone="error">{notice}</Notice>}
+            <p className="bk-consent">Ao continuar você concorda com os <a href="/termos-de-uso" target="_blank" rel="noreferrer">Termos de Uso</a> e a <a href="/politica-de-privacidade" target="_blank" rel="noreferrer">Política de Privacidade</a>.</p>
+            <button type="button" className="bk-button" disabled={submitting} onClick={submitBooking}>
+              {submitting ? <><Loader2 size={17} className="bk-spin" aria-hidden="true" /> Reservando horário...</> : <>Revisar e ir para o pagamento <ArrowRight size={17} aria-hidden="true" /></>}
+            </button>
+          </div>
+        )}
+
+        {step === 4 && (
+          <div className="bk-body" key="step-4">
+            <button type="button" className="bk-back" onClick={() => goTo(3)}><ArrowLeft size={15} aria-hidden="true" /> Voltar e revisar os dados</button>
+            <div className="bk-body-head">
+              <b>Pague o valor integral</b>
+              <small>O horário fica segurado enquanto você conclui o pagamento.</small>
+            </div>
+
+            <div className={`bk-hold ${expired ? "is-expired" : ""}`}>
+              <div className="bk-hold-info">
+                <span className="bk-hold-chip"><Clock3 size={14} aria-hidden="true" /> {expired ? "Prazo encerrado" : remaining ? `Segurado por ${remaining}` : "Segurando seu horário..."}</span>
+                <b>{formatDate(hold?.date || date)} · {(hold?.times || times).join(" · ")}</b>
+                <small>{hold?.serviceLabel || selectedServices.map(service => service.title).join(" + ")}</small>
+              </div>
+              <div className="bk-hold-total">
+                <small>Total</small>
+                <b><AnimatedMoney cents={hold?.totalCents || total * 100} /></b>
+              </div>
+            </div>
+
+            {expired ? (
+              <StatusPanel variant="expired" title="O prazo para pagamento expirou" message="A segurada do horário terminou. Faça um novo agendamento para escolher outros horários.">
+                <div className="bk-status-actions">
+                  <button type="button" className="bk-button small" onClick={resetBooking}>Fazer novo agendamento</button>
+                  <a className="bk-button ghost small" href="https://wa.me/5511933753207" target="_blank" rel="noreferrer"><MessageCircle size={15} aria-hidden="true" /> Falar com a Mariana</a>
+                </div>
+              </StatusPanel>
+            ) : hold?.gatewayConfigured ? (
+              <>
+                <div className="bk-pay-head">
+                  <span>Escolha como pagar</span>
+                  <small>Processado pela InfinitePay. O site não vê nem armazena dados do seu cartão.</small>
+                </div>
+                <div className="bk-pay-methods">
+                  <button type="button" className={`bk-pay-method ${paymentLoading === "PIX" ? "is-loading" : ""}`} disabled={Boolean(paymentLoading)} onClick={() => startPayment("PIX")}>
+                    <span className="bk-pay-icon"><QrCode size={22} aria-hidden="true" /></span>
+                    <span className="bk-pay-text"><b>Pix</b><small>Aprovação rápida, no app do seu banco.</small></span>
+                    <span className="bk-pay-go" aria-hidden="true">{paymentLoading === "PIX" ? <Loader2 size={17} className="bk-spin" /> : <ArrowRight size={17} />}</span>
+                  </button>
+                  <button type="button" className={`bk-pay-method ${paymentLoading === "CREDIT_CARD" ? "is-loading" : ""}`} disabled={Boolean(paymentLoading)} onClick={() => startPayment("CREDIT_CARD")}>
+                    <span className="bk-pay-icon"><CreditCard size={22} aria-hidden="true" /></span>
+                    <span className="bk-pay-text"><b>Cartão de crédito</b><small>Em até 12x, conforme a InfinitePay oferece no checkout.</small></span>
+                    <span className="bk-pay-go" aria-hidden="true">{paymentLoading === "CREDIT_CARD" ? <Loader2 size={17} className="bk-spin" /> : <ArrowRight size={17} />}</span>
+                  </button>
+                </div>
+                <p className="bk-pay-note"><ShieldCheck size={14} aria-hidden="true" /> A reserva é confirmada automaticamente quando o backend valida o pagamento.</p>
+              </>
+            ) : (
+              <StatusPanel variant="error" title="Pagamento online indisponível agora" message="Fale com a Mariana pelo WhatsApp para reservar este horário." />
+            )}
+
+            {paymentDiagnosis && <StatusPanel variant="error" title={paymentDiagnosis.title || "Não foi possível iniciar o pagamento"} message={`${paymentDiagnosis.message || ""} ${paymentDiagnosis.action || ""}`.trim()} />}
+            {paymentNotice && !paymentDiagnosis && !expired && <Notice>{paymentNotice}</Notice>}
+
+            {paymentTransaction && (
+              <div className={`bk-payment-status status-${latestStatus}`}>
+                <div>
+                  <span>Status da cobrança</span>
+                  <b>{paymentStatusText(latestStatus)}</b>
+                  <small>{methodLabel(paymentTransaction.method)} · {money(paymentTransaction.amountCents / 100)}</small>
+                </div>
+                {latestStatus === "pending" && <span className="bk-status-dot" aria-hidden="true" />}
+              </div>
+            )}
+
+            {latestStatus === "refused" && (
+              <StatusPanel variant="refused" title="Pagamento não aprovado" message="A InfinitePay não autorizou esta cobrança. Você pode tentar de novo com outro cartão ou usar Pix.">
+                <div className="bk-status-actions">
+                  <button type="button" className="bk-button small" disabled={Boolean(paymentLoading)} onClick={() => startPayment(paymentTransaction?.method === "PIX" ? "PIX" : "CREDIT_CARD")}>Tentar novamente</button>
+                </div>
+              </StatusPanel>
+            )}
+            {latestStatus === "expired" && <StatusPanel variant="expired" title="Cobrança expirada" message="O prazo desta cobrança terminou. Faça um novo agendamento para reservar outro horário." />}
+
+            {!expired && <div className="bk-pay-actions">
+              {paymentTransaction?.checkoutUrl && <a className="bk-button ghost" href={paymentTransaction.checkoutUrl} target="_blank" rel="noreferrer">Reabrir o checkout da InfinitePay</a>}
+              {paymentTransaction && latestStatus === "pending" && (
+                <button type="button" className="bk-button ghost" disabled={Boolean(paymentLoading)} onClick={refreshPayment}>
+                  {paymentLoading === "REFRESH" ? <Loader2 size={16} className="bk-spin" aria-hidden="true" /> : <Clock3 size={16} aria-hidden="true" />} Já paguei, verificar agora
+                </button>
+              )}
+              <a className="bk-text-link" href="https://wa.me/5511933753207" target="_blank" rel="noreferrer"><MessageCircle size={15} aria-hidden="true" /> Falar no WhatsApp</a>
+            </div>}
+          </div>
+        )}
+
+        {step === 5 && (
+          <div className="bk-body bk-success" key="step-5">
+            <div className="bk-success-hero">
+              <span className="bk-paw p1" aria-hidden="true"><PawPrint size={16} /></span>
+              <span className="bk-paw p2" aria-hidden="true"><PawPrint size={13} /></span>
+              <span className="bk-paw p3" aria-hidden="true"><PawPrint size={18} /></span>
+              <span className="bk-success-check" aria-hidden="true">
+                <svg viewBox="0 0 52 52" focusable="false"><circle cx="26" cy="26" r="23" /><path d="M15 27l7 7 15-16" /></svg>
+              </span>
+              <h3>Reserva confirmada!</h3>
+              <p>Pagamento aprovado e horários reservados para você.</p>
+            </div>
+            {booking && (
+              <>
+                <div className="bk-success-code">
+                  <span>Código da reserva</span>
+                  <b>{booking.code}</b>
+                </div>
+                <dl className="bk-success-details">
+                  <div><dt>Pet</dt><dd>{booking.petName}</dd></div>
+                  <div><dt>Serviços</dt><dd>{booking.serviceLabel}</dd></div>
+                  <div><dt>Data</dt><dd>{formatDate(booking.appointmentDate)}</dd></div>
+                  <div><dt>Horários</dt><dd>{(booking.appointmentTimes?.length ? booking.appointmentTimes : [booking.appointmentTime]).join(" · ")}</dd></div>
+                  <div><dt>Valor pago</dt><dd>{money((booking.paymentCents || booking.totalCents) / 100)}</dd></div>
+                </dl>
+                {booking.status === "payment_review" && (
+                  <StatusPanel variant="review" title="Pagamento recebido, horário em revisão" message="Outro cliente ocupou o mesmo horário enquanto você finalizava. A Mariana vai entrar em contato para reorganizar ou estornar." />
+                )}
+                <p className="bk-success-note"><PawPrint size={14} aria-hidden="true" /> Guarde este código. Neste navegador a reserva aparece em “Minhas reservas”; em outro aparelho informe o código e o WhatsApp.</p>
+              </>
+            )}
+            <a className="bk-button" href="/meus-agendamentos">Ver minhas reservas <ArrowRight size={17} aria-hidden="true" /></a>
+            <button type="button" className="bk-button ghost" onClick={resetBooking}>Fazer outro agendamento</button>
+          </div>
+        )}
+      </div>
+
+      {step <= 4 && (
+        <SummaryPanel
+          selected={selectedServices}
+          times={times}
+          date={date}
+          perVisit={perVisit}
+          duration={duration}
+          totalCents={total * 100}
+          step={step}
+          holdTotalCents={hold?.totalCents}
+        />
+      )}
+    </div>
+  </section>;
+}
