@@ -57,7 +57,7 @@ function normalize(pathname) {
 
 function isSpaRoute(pathname) {
   const path = normalize(pathname);
-  return SPA_ROUTES.has(path) || path.startsWith("/admin/") || path.startsWith("/servicos/") || path.startsWith("/bairros/");
+  return path === "/" || SPA_ROUTES.has(path) || path.startsWith("/admin/") || path.startsWith("/servicos/") || path.startsWith("/bairros/");
 }
 
 async function serveAsset(context, path, contentType, status = 200) {
