@@ -1,8 +1,10 @@
 import { error, isAdmin, json } from "../_lib.js";
+import { queueRefundReminders } from "../_email.js";
 
-export async function onRequestGet({ request, env }) {
+export async function onRequestGet({ request, env, ctx }) {
   if (!(await isAdmin(request, env))) return error("Não autorizado.", 401);
   if (!env.DB) return error("Banco não configurado.", 503);
+  await queueRefundReminders(env, ctx);
 
   const today = new Date().toISOString().slice(0, 10);
   const month = today.slice(0, 7);

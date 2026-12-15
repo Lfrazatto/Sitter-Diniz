@@ -9,6 +9,8 @@ const EVENT_LABELS = {
   payment_pending: "Pagamento pendente",
   payment_failed: "Falha no pagamento",
   payment_refunded: "Pagamento reembolsado",
+  refund_reminder_24h: "Lembrete: reembolso pendente há 24 horas",
+  refund_reminder_72h: "Lembrete: reembolso pendente há 72 horas",
 };
 
 export const EMAIL_EVENTS = Object.keys(EVENT_LABELS);
@@ -110,14 +112,20 @@ function addressLines(row) {
 
 function subjectFor(event, row) {
   const prefix = { new_booking: "NOVO AGENDAMENTO", booking_confirmed: "AGENDAMENTO CONFIRMADO", booking_cancelled: "AGENDAMENTO CANCELADO", booking_changed: "AGENDAMENTO ALTERADO", payment_confirmed: "PAGAMENTO CONFIRMADO", payment_pending: "PAGAMENTO PENDENTE", payment_failed: "FALHA NO PAGAMENTO", payment_refunded: "PAGAMENTO REEMBOLSADO" }[event] || "NOTIFICAÇÃO";
+  if (event.startsWith("refund_reminder")) {
+    const hours = event.endsWith("72h") ? "72 horas" : "24 horas";
+    return `[REEMBOLSO PENDENTE há ${hours}] ${row.code} — ${money(row.total_cents)}`;
+  }
   return `[${prefix}] Pet Sitter${event === "new_booking" && row.customer_name ? ` — ${row.customer_name}` : ""}`;
 }
 
 export function buildEmail(event, row) {
   const label = EVENT_LABELS[event] || event;
   const cancellation = event === "booking_cancelled" ? `<div style="margin-top:16px;padding:12px;background:#fff1f0;border-radius:8px"><b>Motivo do cancelamento</b><br>${escapeHtml(row.cancellation_reason || "Não informado")}</div>` : "";
+  const reminderHours = event === "refund_reminder_72h" ? "72 horas" : event === "refund_reminder_24h" ? "24 horas" : "";
+  const reminder = reminderHours ? `<div style="margin-top:16px;padding:12px;background:#fff1f0;border-radius:8px"><b>Reembolso pendente há mais de ${reminderHours}</b><br>O estorno ainda não foi concluído. Abra o App ou a Conta Web da InfinitePay, estorne a venda de ${money(row.total_cents)} e depois clique em <b>Concluir reembolso</b> no painel Financeiro. A cliente ${escapeHtml(row.customer_name)} aguarda a devolução.</div>` : "";
   const paymentMessage = event === "payment_failed" ? `<div style="margin-top:16px;padding:12px;background:#fff1f0;border-radius:8px"><b>Falha retornada pelo provedor</b><br>${escapeHtml(row.last_error || "Verifique o histórico do pagamento")}</div>` : "";
-  const html = `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#fffaf7;font-family:Arial,sans-serif;color:#392b2d"><div style="max-width:680px;margin:0 auto;padding:28px 18px"><div style="background:#7b334b;color:#fff;padding:22px 24px;border-radius:14px 14px 0 0"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.8">Diniz Sitter</div><h1 style="font-size:24px;margin:10px 0 0">${label}</h1></div><div style="background:#fff;border:1px solid #ead8d4;border-top:0;padding:24px;border-radius:0 0 14px 14px"><h2 style="font-size:16px;color:#7b334b;margin:0 0 12px">Dados do cliente</h2><table style="width:100%;border-collapse:collapse;font-size:14px"><tr><td style="padding:5px 0;color:#866f70;width:145px">Nome</td><td style="padding:5px 0">${escapeHtml(row.customer_name)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Telefone</td><td style="padding:5px 0">${escapeHtml(row.phone)}</td></tr></table><h2 style="font-size:16px;color:#7b334b;margin:24px 0 12px">Pet e serviço</h2><table style="width:100%;border-collapse:collapse;font-size:14px"><tr><td style="padding:5px 0;color:#866f70;width:145px">Pet</td><td style="padding:5px 0">${escapeHtml(row.pet_name)} · ${escapeHtml(row.pet_type)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Serviço</td><td style="padding:5px 0">${escapeHtml(row.service_label)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Data e horário</td><td style="padding:5px 0">${date(row.appointment_date)} · ${escapeHtml(times(row))}</td></tr><tr><td style="padding:5px 0;color:#866f70">Valor</td><td style="padding:5px 0">${money(row.total_cents)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Pagamento</td><td style="padding:5px 0">${escapeHtml(row.payment_status || "pending")}</td></tr><tr><td style="padding:5px 0;color:#866f70">Agendamento</td><td style="padding:5px 0">${escapeHtml(row.status)}</td></tr></table><h2 style="font-size:16px;color:#7b334b;margin:24px 0 12px">Endereço do atendimento</h2><table style="width:100%;border-collapse:collapse;font-size:14px">${addressLines(row)}</table>${cancellation}${paymentMessage}<div style="margin-top:24px;padding-top:16px;border-top:1px solid #ead8d4;font-size:13px;color:#866f70"><b style="color:#392b2d">Código:</b> ${escapeHtml(row.code)}<br><b style="color:#392b2d">Solicitado em:</b> ${escapeHtml(row.created_at)}</div></div></div></body></html>`;
+  const html = `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#fffaf7;font-family:Arial,sans-serif;color:#392b2d"><div style="max-width:680px;margin:0 auto;padding:28px 18px"><div style="background:#7b334b;color:#fff;padding:22px 24px;border-radius:14px 14px 0 0"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.8">Diniz Sitter</div><h1 style="font-size:24px;margin:10px 0 0">${label}</h1></div><div style="background:#fff;border:1px solid #ead8d4;border-top:0;padding:24px;border-radius:0 0 14px 14px"><h2 style="font-size:16px;color:#7b334b;margin:0 0 12px">Dados do cliente</h2><table style="width:100%;border-collapse:collapse;font-size:14px"><tr><td style="padding:5px 0;color:#866f70;width:145px">Nome</td><td style="padding:5px 0">${escapeHtml(row.customer_name)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Telefone</td><td style="padding:5px 0">${escapeHtml(row.phone)}</td></tr></table><h2 style="font-size:16px;color:#7b334b;margin:24px 0 12px">Pet e serviço</h2><table style="width:100%;border-collapse:collapse;font-size:14px"><tr><td style="padding:5px 0;color:#866f70;width:145px">Pet</td><td style="padding:5px 0">${escapeHtml(row.pet_name)} · ${escapeHtml(row.pet_type)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Serviço</td><td style="padding:5px 0">${escapeHtml(row.service_label)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Data e horário</td><td style="padding:5px 0">${date(row.appointment_date)} · ${escapeHtml(times(row))}</td></tr><tr><td style="padding:5px 0;color:#866f70">Valor</td><td style="padding:5px 0">${money(row.total_cents)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Pagamento</td><td style="padding:5px 0">${escapeHtml(row.payment_status || "pending")}</td></tr><tr><td style="padding:5px 0;color:#866f70">Agendamento</td><td style="padding:5px 0">${escapeHtml(row.status)}</td></tr></table><h2 style="font-size:16px;color:#7b334b;margin:24px 0 12px">Endereço do atendimento</h2><table style="width:100%;border-collapse:collapse;font-size:14px">${addressLines(row)}</table>${reminder}${cancellation}${paymentMessage}<div style="margin-top:24px;padding-top:16px;border-top:1px solid #ead8d4;font-size:13px;color:#866f70"><b style="color:#392b2d">Código:</b> ${escapeHtml(row.code)}<br><b style="color:#392b2d">Solicitado em:</b> ${escapeHtml(row.created_at)}</div></div></div></body></html>`;
   return { subject: subjectFor(event, row), html };
 }
 
@@ -206,5 +214,47 @@ export async function scheduleEmailEvent(ctx, env, bookingCode, eventType) {
     if (row?.id && ctx?.waitUntil) ctx.waitUntil(processEmailEvent(env, row.id));
   } catch (cause) {
     console.error("scheduleEmailEvent", eventType, cause instanceof Error ? cause.message : cause);
+  }
+}
+
+/**
+ * Lembretes de reembolso pendente para a dona da conta.
+ *
+ * A InfinitePay não permite estorno pela API, então o dinheiro só volta pelo App/Conta
+ * Web. O site não tem cron: esta varredura roda de forma oportunista nas rotas de admin
+ * e de pagamento e cria um lembrete único por reserva em 24h e outro em 72h. Se o
+ * reembolso for concluído antes, a transação sai de `refund_pending` e nada é enviado.
+ */
+export async function queueRefundReminders(env, ctx) {
+  if (!env?.DB) return 0;
+  try {
+    await ensureEmailSchema(env);
+    const pending = await env.DB.prepare(
+      "SELECT booking_code, refund_requested_at FROM payment_transactions WHERE refund_status = 'refund_pending' AND refund_requested_at IS NOT NULL ORDER BY refund_requested_at ASC LIMIT 50",
+    ).all();
+    let queued = 0;
+    const nowMs = Date.now();
+    for (const row of pending.results || []) {
+      const requested = new Date(row.refund_requested_at).getTime();
+      if (!Number.isFinite(requested)) continue;
+      const age = nowMs - requested;
+      for (const hours of [24, 72]) {
+        if (age < hours * 3600000) continue;
+        const eventType = `refund_reminder_${hours}h`;
+        const id = crypto.randomUUID();
+        const createdAt = now();
+        const result = await env.DB.prepare(
+          "INSERT OR IGNORE INTO notification_events (id, booking_code, event_type, channel, status, created_at, updated_at) VALUES (?1, ?2, ?3, 'email', 'pending', ?4, ?4)",
+        ).bind(id, row.booking_code, eventType, createdAt).run();
+        if (Number(result?.meta?.changes || 0) === 0) continue;
+        queued += 1;
+        if (ctx?.waitUntil) ctx.waitUntil(processEmailEvent(env, id));
+        else await processEmailEvent(env, id);
+      }
+    }
+    return queued;
+  } catch (cause) {
+    console.error("queueRefundReminders", cause instanceof Error ? cause.message : cause);
+    return 0;
   }
 }

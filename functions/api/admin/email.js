@@ -1,5 +1,5 @@
 import { error, isAdmin, json, now, readJson, savePrivateSetting } from "../_lib.js";
-import { EMAIL_EVENTS, ensureEmailSchema, notificationRecipient, processEmailEvent, publicEmailConfig, resendConfig, retryPendingEmails, sendTestEmail, testResendConnection } from "../_email.js";
+import { EMAIL_EVENTS, ensureEmailSchema, notificationRecipient, processEmailEvent, publicEmailConfig, queueRefundReminders, resendConfig, retryPendingEmails, sendTestEmail, testResendConnection } from "../_email.js";
 
 function eventDefaults() { return Object.fromEntries(EMAIL_EVENTS.map((event) => [event, true])); }
 
@@ -10,9 +10,10 @@ async function settings(env) {
   return events;
 }
 
-export async function onRequestGet({ request, env }) {
+export async function onRequestGet({ request, env, ctx }) {
   await ensureEmailSchema(env);
   if (!(await isAdmin(request, env))) return error("Não autorizado.", 401);
+  await queueRefundReminders(env, ctx);
   await retryPendingEmails(env);
   if (!env.DB) return error("Banco não configurado.", 503);
   const url = new URL(request.url);

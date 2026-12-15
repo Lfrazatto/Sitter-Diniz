@@ -1,6 +1,6 @@
 import { error, expireStaleHolds, json, now, normalizePhone, publicBooking, readJson, sha256Hex } from "./_lib.js";
 import { InfinitePayError, applyPaymentOutcome, checkPayment, createCheckoutLink, ensurePaymentSchema, infinitepayConfig } from "./_infinitepay.js";
-import { retryPendingEmails } from "./_email.js";
+import { queueRefundReminders, retryPendingEmails } from "./_email.js";
 
 const METHODS = new Set(["CHECKOUT", "PIX", "CREDIT_CARD"]);
 
@@ -56,6 +56,7 @@ export async function onRequestGet({ request, env, ctx }) {
   if (!env.DB) return error("Banco não configurado.", 503);
   await ensurePaymentSchema(env);
   await retryPendingEmails(env, 3);
+  await queueRefundReminders(env, ctx);
   const url = new URL(request.url);
   const token = String(url.searchParams.get("token") || "").trim();
   const order = String(url.searchParams.get("order") || "").trim();

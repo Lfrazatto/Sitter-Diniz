@@ -2,6 +2,7 @@ import { confirmBooking, error, isAdmin, json, now, publicBooking, readJson } fr
 import { scheduleEmailEvent } from "../_email.js";
 import { buildTapLink, ensurePaymentSchema, explainInfinitePayError, infinitepayConfig } from "../_infinitepay.js";
 import { completeRefund, requestRefund } from "../_refund.js";
+import { queueRefundReminders } from "../_email.js";
 
 const MANUAL_METHODS = {
   infinite_tap: "InfiniteTap (presencial)",
@@ -143,12 +144,13 @@ async function listTransactions(env, { status, method }) {
   }));
 }
 
-export async function onRequestGet({ request, env }) {
+export async function onRequestGet({ request, env, ctx }) {
   if (!(await isAdmin(request, env))) return error("Não autorizado.", 401);
   const url = new URL(request.url);
   if (url.searchParams.get("test") === "1") return diagnostics(env);
   if (!env.DB) return error("Banco não configurado.", 503);
   await ensurePaymentSchema(env);
+  await queueRefundReminders(env, ctx);
   const transactions = await listTransactions(env, { status: url.searchParams.get("status") || "", method: url.searchParams.get("method") || "" });
   const config = infinitepayConfig(env);
 

@@ -60,3 +60,7 @@ O D1 de produção foi criado antes das migrações 0003 (notificações), 0004 
 ## Handle com maiúsculas e API Key juntas (403)
 
 A InfinitePay responde `403 Forbidden` quando o corpo do `/links` leva uma `handle` que não é idêntica à tag da conta dona da API Key — inclusive diferença de maiúsculas/minúsculas. Por isso o backend só envia `handle` quando **não** existe API Key; com a chave, ela sozinha identifica a conta. O valor de `INFINITEPAY_HANDLE` deve sempre ser copiado exatamente como aparece na InfiniteTag (`diniz-maris`, não `Diniz-maris`).
+
+## Lembretes automáticos de reembolso pendente
+
+Como a InfinitePay não tem estorno por API, o site vigia os reembolsos em `refund_pending` e envia e-mail para a dona da conta (`EMAIL_TO` ou o endereço salvo no painel) quando o pedido completa **24 horas** e, de novo, **72 horas** sem conclusão. O lembrete traz o código da reserva, o valor, o nome da cliente e o passo a passo (estornar no App/Conta Web e clicar em **Concluir reembolso**). Cada aviso é único por reserva — a tabela `notification_events` impede duplicidade — e nada é enviado se o reembolso for concluído antes. Como o Pages não tem cron, a varredura (`queueRefundReminders`) roda de forma oportunista quando o painel ou a tela de pagamento é aberta.
