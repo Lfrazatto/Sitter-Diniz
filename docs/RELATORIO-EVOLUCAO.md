@@ -91,14 +91,14 @@ Medições feitas em produção com Lighthouse 12, sem cache local.
 
 | Métrica | Mobile (antes) | Mobile (agora) | Desktop (agora) |
 | --- | --- | --- | --- |
-| Desempenho | 84 | 79–86 | 92 |
-| Acessibilidade | 86 | 97 | 97 |
+| Desempenho | 84 | 87–91 (mediana 89) | 100 |
+| Acessibilidade | 86 | 100 | 100 |
 | Boas práticas | 100 | 100 | 100 |
 | SEO | 100 | 100 | 100 |
-| Primeira pintura (FCP) | 3,22 s | 1,87–2,18 s | 0,88 s |
-| Maior elemento (LCP) | 3,52 s | 3,0–3,23 s | 1,06 s |
-| Bloqueio total (TBT) | 49 ms | 330–356 ms | 16 ms |
-| Deslocamento (CLS) | 0 | 0 | 0 |
+| Primeira pintura (FCP) | 3,22 s | 1,1–1,3 s | 0,3 s |
+| Maior elemento (LCP) | 3,52 s | 2,4–2,8 s | 0,7 s |
+| Bloqueio total (TBT) | 49 ms | 200–290 ms | 20 ms |
+| Deslocamento (CLS) | 0 | 0–0,005 | 0,007 |
 
 O FCP melhorou com as fontes locais e o preload da imagem do hero. O TBT mobile varia entre execuções por causa da rede do ambiente de teste; o desktop mostra o custo real de JavaScript baixo. O restante da pontuação mobile vem do tempo de conexão simulado pelo Lighthouse, não de erros no site.
 
@@ -108,7 +108,7 @@ O FCP melhorou com as fontes locais e o preload da imagem do hero. O TBT mobile 
 
 | Tipo | O que foi verificado | Resultado |
 | --- | --- | --- |
-| Automatizados | `node --test tests/*.test.mjs` — agenda, reservas, pagamentos, segurança, avaliações, páginas de serviço e SEO | 51 de 51 passando |
+| Automatizados | `node --test tests/*.test.mjs` — agenda, reservas, pagamentos, segurança, avaliações, páginas de serviço, bairros e SEO por rota | 58 de 58 passando |
 | Tipos | `npx tsc --noEmit` | Sem erros |
 | Build | `pnpm exec vite build` | Válido |
 | Produção | `/`, `/servicos`, `/servicos/:slug`, `/avaliacoes`, `/meus-agendamentos`, `/api/settings`, `/api/availability`, `/api/reviews`, `/api/gallery` | Todos respondendo 200 com o conteúdo esperado |
@@ -201,3 +201,87 @@ Para desfazer uma entrega sem apagar as seguintes: `git revert <commit>` e `git 
 | Banco | `db/migrations/0007_reviews_gallery.sql`, `db/schema.sql` |
 | Testes | `tests/availability.test.mjs`, `tests/reviews.test.mjs`, `tests/security.test.mjs`, `tests/service-pages.test.mjs` |
 
+
+
+---
+
+## 12. Nova fase — blocos 1 a 6 (15/12/2026)
+
+Cada bloco foi para a `main` em um commit próprio; o Cloudflare Pages publica em cerca de 40–60 s.
+
+### 12.1 Bloco 1 — serviços e horários (0bfb3ae)
+
+| Antes | Depois |
+| --- | --- |
+| 8 serviços, incluindo “Alimentação e hidratação” como item pago separado | 7 serviços; alimentação e água viraram parte da visita domiciliar |
+| Último início às 18:00, fechamento às 19:00 | Seg–sex 08:00–20:00, sábado 08:00–15:00, domingo fechado; último início = fechamento − duração (60 min → 19:00, 30 min → 19:30) |
+| Textos e e-mails com o horário antigo | Home, serviços, FAQ, JSON-LD, e-mails e testes alinhados a 19 e 11 horários |
+
+O serviço antigo ficou em `ARCHIVED_SERVICES` (functions/api/_lib.js): reservas já pagas continuam válidas e o painel não mostra o item.
+
+### 12.2 Bloco 2 — navegação e home (b5a2369)
+
+| Antes | Depois |
+| --- | --- |
+| Menu horizontal com 8 links e CTA pequeno | Um único botão de menu em todas as larguras, painel agrupado (Agendar · Serviços · Sobre · Bairros · Avaliações · Dúvidas) e CTA de 56 px |
+| Foco escapava do painel; rolagem de fundo ativa | Foco preso, Esc, clique fora, bloqueio de rolagem, header que recolhe ao descer |
+| Home com 9.480 px no celular | 7.870–7.997 px, com 4 serviços em destaque e “Como funciona” em 3 passos |
+| Sem página de apresentação | `/sobre-a-mariana` com Person JSON-LD, galeria e depoimentos reais (placeholders [A PREENCHER] onde falta texto) |
+
+### 12.3 Bloco 3 — cookies e funil (4fcf764)
+
+| Antes | Depois |
+| --- | --- |
+| GA4 podia carregar antes de qualquer escolha | Consent Mode v2: `denied` por padrão, `update` só com “Aceitar estatísticas”, cookies `_ga*` apagados ao recusar |
+| Sem forma de revogar | Botão “Preferências de cookies” no rodapé com `aria-expanded`/`aria-controls` |
+| Nenhum evento de funil | `page_view` por rota, `view_item`, `begin_checkout` (etapa 2), `add_shipping_info` (3), `add_payment_info` (4), `purchase`, `review_submit`, `whatsapp_click` |
+
+### 12.4 Bloco 4 — desempenho (0942c6d, c27c221, 6ce2a89, 1a82cd7, 48e6067)
+
+| Métrica | Antes | Depois |
+| --- | --- | --- |
+| JavaScript inicial | 158 kB gzip | 113 kB gzip |
+| Fontes | Fraunces 59 + 67 kB | Fraunces 30 + 32 kB (opsz fixo em 32, peso 400–650) |
+| Imagem do hero | 612 px WebP + preload duplicado de WebP e AVIF | `<picture>` AVIF/WebP com srcset 408/612w, um único preload AVIF |
+| Agenda | carregada junto com a home | chunk próprio, baixado quando a seção chega perto da tela (ou ao clicar em agendar) |
+| Cookies e rodapé de consentimento | no chunk inicial | carregados depois da primeira pintura |
+| Toaster e TooltipProvider | importados sem uso | removidos |
+| Seções abaixo da dobra | layout completo na primeira pintura | `content-visibility: auto` com tamanho reservado |
+| Head das páginas públicas | só `/servicos/:slug` | também `/servicos`, `/avaliacoes`, `/sobre-a-mariana`, `/bairros` e os 6 bairros, com canonical, OG, BreadcrumbList e `<noscript>` |
+| Contraste do texto secundário | 4,0:1 (reprovava no Lighthouse) | 5,9:1 (`--muted` #6b5a61) |
+| Fallback de fonte | sem métricas | DM Sans e Fraunces com `size-adjust`/`ascent-override` |
+
+Lighthouse mobile (mediana de 5 execuções): desempenho 89, acessibilidade 100, boas práticas 100, SEO 100; LCP 2,4–2,8 s, TBT 200–290 ms, CLS ≤ 0,005. Desktop: 100/100/100/100, LCP 0,7 s, TBT 20 ms.
+
+O TBT mobile ainda passa de 200 ms em algumas execuções. O que sobra é a renderização da home longa e a folha de estilo gerada pelo Tailwind (42 kB, 89% sem uso na home). O próximo passo natural é separar o CSS do painel e dos componentes de formulário, que hoje carregam em todas as páginas.
+
+### 12.5 Bloco 5 — avaliações (83f83c1)
+
+| Antes | Depois |
+| --- | --- |
+| Link discreto para avaliar | CTA “Compartilhar minha experiência” de 60 px, vinho, que rola até o formulário e foca o primeiro campo |
+| Textos de 12–13 px | 18 px de base e #5a4a50 para leitura por pessoas idosas |
+| Galeria sem navegação | Lightbox com contador “1 de 4”, swipe, setas, Esc e foco preso |
+| Moderação só publicar/excluir | Editar texto, destacar depoimento e criar a coluna `featured` no runtime |
+| AggregateRating podia aparecer sem nota real | Só quando existe pelo menos uma avaliação publicada |
+
+### 12.6 Bloco 6 — estrutura e segurança (5754c59)
+
+| Item | Situação |
+| --- | --- |
+| Alvos de toque | ≥ 44 px em links de texto, cards, rodapé do menu e WhatsApp |
+| Schemas | FAQPage na home, Service + Offer com o preço atual do painel em cada serviço, BreadcrumbList nas rotas e LocalBusiness com 8h–20h e priceRange |
+| Bairros | 6 páginas (Centro, Km 18, Presidente Altino, Vila Yara, Jardim D’Abril, Bela Vista) com texto próprio, FAQ, índice `/bairros`, sitemap, menu e rodapé |
+| Ficha do pet | Horários de medicamento, porção, autorização veterinária e foto de 320 px em JPEG |
+| LGPD | Aviso explícito no agendamento e retenção de 24 meses |
+| 2FA | TOTP opcional (RFC 6238, sem dependências) ativado por `ADMIN_TOTP_SECRET` |
+| Log de acessos | `admin_audit` grava IP com hash e data de cada entrada |
+| Domínio | `PRIMARY_DOMAIN` liga o 301 do `.pages.dev` preservando caminho e query; `VITE_SITE_URL` muda canonical/OG |
+
+### 12.7 O que ainda depende da Mariana
+
+- Substituir os `[A PREENCHER]` da página `/sobre-a-mariana` (formação, rotina, bairros de atuação).
+- Cadastrar fotos e depoimentos reais: a galeria de avaliações está vazia em produção e o AggregateRating só aparece com nota publicada.
+- Configurar `ADMIN_TOTP_SECRET` (base32) para ligar o 2FA e guardar o código no aplicativo autenticador.
+- Trocar a foto do hero por uma versão com pelo menos 1.600 px de largura: a atual tem 612 px e por isso o srcset para em 612w.
+- Quando `dinizsitter.com.br` estiver apontado no Cloudflare, definir `PRIMARY_DOMAIN=dinizsitter.com.br` e `VITE_SITE_URL=https://dinizsitter.com.br` antes do próximo build.
