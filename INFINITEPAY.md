@@ -56,3 +56,7 @@ O D1 de produção foi criado antes das migrações 0003 (notificações), 0004 
 ## Robustez da verificação (revisão de dezembro/2026)
 
 `checkPayment` tenta o `payment_check` duas vezes com pequena pausa antes de devolver "pendente". Reembolsos ganharam colunas próprias (`refund_status`, `refund_requested_at`, `refunded_at`) criadas de forma idempotente no D1 de produção e uma fila visível no painel (Financeiro → Reembolsos pendentes, com **Concluir reembolso**). O estorno em si continua sendo feito pela Mariana na conta da InfinitePay.
+
+## Handle com maiúsculas e API Key juntas (403)
+
+A InfinitePay responde `403 Forbidden` quando o corpo do `/links` leva uma `handle` que não é idêntica à tag da conta dona da API Key — inclusive diferença de maiúsculas/minúsculas. Por isso o backend só envia `handle` quando **não** existe API Key; com a chave, ela sozinha identifica a conta. O valor de `INFINITEPAY_HANDLE` deve sempre ser copiado exatamente como aparece na InfiniteTag (`diniz-maris`, não `Diniz-maris`).
