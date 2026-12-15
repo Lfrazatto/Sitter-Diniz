@@ -1,7 +1,7 @@
 # Relatório de evolução — Diniz Sitter
 
 **Data:** 15/12/2026
-**Site:** https://pet-amor.pages.dev
+**Site:** [https://pet-amor.pages.dev](https://pet-amor.pages.dev)
 **Repositório:** Lfrazatto/Sitter-Diniz (branch `main`)
 **Escopo:** auditoria e evolução em 12 etapas, preservando D1, APIs, reservas, regras de negócio, painel administrativo, InfinitePay, Resend e autenticação.
 
@@ -20,7 +20,7 @@ O que ainda depende de decisão ou ação da Mariana está listado na seção 9 
 ## 2. Situação por etapa
 
 | Etapa | Status | O que foi entregue | Principais arquivos |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 1. Home enxuta e conversão | Concluída | 4 serviços em destaque com preço real, botão "Ver todos os serviços", wizard logo após "Como funciona", métricas corrigidas, barra fixa mobile com "a partir de R$ 30" e WhatsApp flutuante com mensagem sugerida | `client/src/pages/Home.tsx`, `client/src/components/site/MobileCta.tsx`, `client/src/lib/prices.ts`, `client/src/site.css` |
 | 2. Avaliações e galeria | Concluída | Página `/avaliacoes` com títulos e textos exatos, empty state, galeria com lightbox e teclado, formulário com autorizações separadas, honeypot e limite de 3 envios por hora; moderação completa no painel | `client/src/pages/Reviews.tsx`, `client/src/pages/admin/ReviewsAdmin.tsx`, `functions/api/reviews.js`, `functions/api/gallery.js`, `functions/api/admin/reviews.js`, `db/migrations/0007_reviews_gallery.sql` |
 | 3. Perfil Google e apresentação | Pendente (depende da Mariana) | Nada publicado sem confirmação. O texto atual não inventa formação; afirma apenas "Auxiliar Veterinária" | — |
@@ -39,7 +39,7 @@ O que ainda depende de decisão ou ação da Mariana está listado na seção 9 
 ## 3. Regras de agenda (fonte única)
 
 | Regra | Valor | Onde é aplicada |
-|---|---|---|
+| --- | --- | --- |
 | Domingo | Fechado | `_availability.js`, `/api/availability`, `POST /api/bookings`, calendário (dia listrado), painel e textos públicos |
 | Primeiro horário | 08:00 | Grade de horários da API |
 | Último início, segunda a sexta | 19:00 | Grade de horários da API |
@@ -57,7 +57,7 @@ A regra vale para o site, o calendário, o backend, os e-mails e o schema JSON-L
 Todas as alterações são **idempotentes** e acontecem no runtime (não exigem migração manual no painel da Cloudflare). Os arquivos de migração ficam em `db/migrations/` para documentação.
 
 | Objeto | Alteração | Como é criado |
-|---|---|---|
+| --- | --- | --- |
 | `reviews` | Tabela de depoimentos (nome, pet, serviço, nota, mensagem, foto, status, autorizações, IP hash, datas) | `0007_reviews_gallery.sql` + `ensureReviewSchema` no runtime |
 | `gallery` | Tabela da galeria (chave do arquivo, texto alternativo, status, ordem, datas) | `0007_reviews_gallery.sql` + `ensureReviewSchema` |
 | `bookings.email` | Coluna de e-mail do tutor | `ensureBookingExtras` (ALTER TABLE condicional) |
@@ -73,7 +73,7 @@ Nenhuma tabela ou coluna existente foi removida. Nenhum dado de reserva ou pagam
 ## 5. Configurações externas
 
 | Serviço | Situação | O que falta |
-|---|---|---|
+| --- | --- | --- |
 | Cloudflare Pages | Publicando automaticamente a cada push em `main` (≈40 s) | — |
 | D1 | Em uso, com as tabelas acima | — |
 | InfinitePay | Configurada (checkout Pix e cartão) | — |
@@ -90,7 +90,7 @@ Nenhuma tabela ou coluna existente foi removida. Nenhum dado de reserva ou pagam
 Medições feitas em produção com Lighthouse 12, sem cache local.
 
 | Métrica | Mobile (antes) | Mobile (agora) | Desktop (agora) |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Desempenho | 84 | 79–86 | 92 |
 | Acessibilidade | 86 | 97 | 97 |
 | Boas práticas | 100 | 100 | 100 |
@@ -107,7 +107,7 @@ O FCP melhorou com as fontes locais e o preload da imagem do hero. O TBT mobile 
 ## 7. Testes executados
 
 | Tipo | O que foi verificado | Resultado |
-|---|---|---|
+| --- | --- | --- |
 | Automatizados | `node --test tests/*.test.mjs` — agenda, reservas, pagamentos, segurança, avaliações, páginas de serviço e SEO | 51 de 51 passando |
 | Tipos | `npx tsc --noEmit` | Sem erros |
 | Build | `pnpm exec vite build` | Válido |
@@ -123,7 +123,7 @@ Ainda não foram feitos testes manuais de 320, 360, 768 e 1920 px nem o pagament
 ## 8. Reservas de domingo
 
 | Item | Situação |
-|---|---|
+| --- | --- |
 | Reservas de domingo existentes | Não foi possível contar sem uma sessão de administrador autenticada |
 | Ferramenta de listagem | Pronta em **Painel → Agenda** (`/api/admin/schedule`), com valor, status de pagamento e horários |
 | Cancelamento | Feito em lote pela Mariana, com confirmação explícita |
@@ -138,21 +138,27 @@ Ainda não foram feitos testes manuais de 320, 360, 768 e 1920 px nem o pagament
 ## 9. Pendências e decisões que dependem da Mariana
 
 ### 9.1 Domínio próprio
+
 O site continua em `pet-amor.pages.dev`. Para usar `dinizsitter.com.br`: confirmar a disponibilidade do domínio, registrar, adicionar como domínio personalizado no projeto do Pages e manter o endereço atual ativo até o novo estar validado. O canonical, o sitemap e o `SITE_URL` precisam ser atualizados juntos.
 
 ### 9.2 Perfil Google e apresentação
+
 Criar o perfil com nome, endereço de Osasco, telefone, site e horário (seg–sex 8h–19h, sábado 8h–15h, domingo fechado). As fotos devem ser reais, da Mariana e dos pets com autorização. Não publicar avaliações antes de existirem avaliações reais aprovadas no site. A apresentação atual não inventa formação: usa apenas "Auxiliar Veterinária".
 
 ### 9.3 Relatório digital de visita
+
 Proposta: o painel gera um relatório por reserva com checklist (alimentação, água, higiene, comportamento, medicação), observações e até 4 fotos; o tutor recebe um link privado com token revogável e `noindex`. Para as fotos, é necessário configurar o R2 (`MEDIA`). Sem isso, o relatório funciona sem fotos. Recomendo aprovar o formato antes de publicar.
 
 ### 9.4 Analytics
+
 O código está pronto e desligado. Para ativar, informar o ID de medição do GA4 como `GA_MEASUREMENT_ID` nas variáveis do Pages. Sem consentimento, nenhum script de terceiro é carregado.
 
 ### 9.5 Segurança do painel
+
 Já existem rate limit, logs, sessões e recuperação. O 2FA (TOTP) e o Turnstile não foram ativados: o 2FA pode bloquear o acesso da Mariana se ela perder o aparelho, e o Turnstile exige chaves e aprovação. Recomendo ativar o 2FA com um teste assistido e manter uma cópia dos códigos de recuperação.
 
 ### 9.6 Novos formatos de atendimento
+
 Nada foi ativado. Formatos como pernoite, visitas de 30 minutos ou pacotes precisam de aprovação, preço e regra de agenda antes de aparecer no site.
 
 ---
@@ -162,7 +168,7 @@ Nada foi ativado. Formatos como pernoite, visitas de 30 minutos ou pacotes preci
 O histórico do Git permite voltar qualquer entrega isoladamente. Os commits desta fase, do mais recente para o mais antigo:
 
 | Commit | Entrega |
-|---|---|
+| --- | --- |
 | `ee41639` | Preload da imagem do hero |
 | `db6dea9` | Fontes locais com preload |
 | `51e6168` | Correções de acessibilidade |
@@ -183,7 +189,7 @@ Para desfazer uma entrega sem apagar as seguintes: `git revert <commit>` e `git 
 ## 11. Arquivos principais desta fase
 
 | Área | Arquivos |
-|---|---|
+| --- | --- |
 | Agenda | `functions/api/_availability.js`, `functions/api/availability.js`, `functions/api/bookings.js`, `functions/api/admin/schedule.js` |
 | Páginas | `client/src/pages/Home.tsx`, `ServiceDetail.tsx`, `Services.tsx`, `Reviews.tsx`, `MyBookings.tsx`, `Legal.tsx`, `Admin.tsx` |
 | Serviços | `client/src/lib/servicesContent.ts`, `client/src/lib/prices.ts`, `client/src/lib/catalog.ts` |
@@ -194,3 +200,4 @@ Para desfazer uma entrega sem apagar as seguintes: `git revert <commit>` e `git 
 | Fontes | `client/src/fonts.css`, `client/public/fonts/*` |
 | Banco | `db/migrations/0007_reviews_gallery.sql`, `db/schema.sql` |
 | Testes | `tests/availability.test.mjs`, `tests/reviews.test.mjs`, `tests/security.test.mjs`, `tests/service-pages.test.mjs` |
+

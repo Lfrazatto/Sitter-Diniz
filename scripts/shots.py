@@ -1,0 +1,35 @@
+from playwright.sync_api import sync_playwright
+import os
+out="/opt/.manus/current"; os.makedirs(out, exist_ok=True)
+base="http://localhost:4173"; errors=[]
+with sync_playwright() as pw:
+    b=pw.chromium.launch()
+    # mobile
+    ctx=b.new_context(viewport={"width":390,"height":844}); p=ctx.new_page()
+    p.on("pageerror", lambda e: errors.append(f"390: {e}"))
+    p.goto(base+"/", wait_until="networkidle")
+    p.evaluate("""async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 100)); } window.scrollTo(0, 0); }""")
+    p.wait_for_timeout(800)
+    h=p.evaluate("document.body.scrollHeight"); print("home mobile height", h)
+    p.screenshot(path=f"{out}/m-home-closed.png")
+    p.screenshot(path=f"{out}/m-home-full.png", full_page=True)
+    p.click(".ds-menu-toggle"); p.wait_for_timeout(450)
+    p.screenshot(path=f"{out}/m-menu-open.png")
+    p.keyboard.press("Escape"); p.wait_for_timeout(300)
+    p.goto(base+"/sobre-a-mariana", wait_until="networkidle"); p.evaluate("""async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 100)); } window.scrollTo(0, 0); }"""); p.wait_for_timeout(800)
+    p.screenshot(path=f"{out}/m-about.png")
+    p.screenshot(path=f"{out}/m-about-full.png", full_page=True)
+    print("about mobile height", p.evaluate("document.body.scrollHeight"))
+    ctx.close()
+    # desktop
+    ctx=b.new_context(viewport={"width":1280,"height":900}); p=ctx.new_page()
+    p.on("pageerror", lambda e: errors.append(f"1280: {e}"))
+    p.goto(base+"/", wait_until="networkidle"); p.wait_for_timeout(500)
+    p.screenshot(path=f"{out}/d-home.png")
+    p.click(".ds-menu-toggle"); p.wait_for_timeout(450)
+    p.screenshot(path=f"{out}/d-menu-open.png")
+    p.keyboard.press("Escape"); p.wait_for_timeout(300)
+    p.goto(base+"/sobre-a-mariana", wait_until="networkidle"); p.evaluate("""async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 100)); } window.scrollTo(0, 0); }"""); p.wait_for_timeout(800)
+    p.screenshot(path=f"{out}/d-about.png")
+    ctx.close(); b.close()
+print("errors", errors[:10])

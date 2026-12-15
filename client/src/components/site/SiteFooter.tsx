@@ -17,8 +17,8 @@ export default function SiteFooter() {
             <li><a href="/">Início</a></li>
             <li><a href="/servicos">Serviços</a></li>
             <li><a href="/avaliacoes">Avaliações e galeria</a></li>
-            <li><a href="/#sobre">Sobre a Mariana</a></li>
-            <li><a href="/#diferenciais">Diferenciais</a></li>
+            <li><a href="/sobre-a-mariana">Sobre a Mariana</a></li>
+            <li><a href="/sobre-a-mariana">Formação e método</a></li>
             <li><a href="/#duvidas">Dúvidas frequentes</a></li>
             <li><a href="/meus-agendamentos">Minhas reservas</a></li>
           </ul>
@@ -26,10 +26,10 @@ export default function SiteFooter() {
         <div>
           <h3>Serviços</h3>
           <ul>
-            {["viagem", "alimentacao", "higiene", "passeios", "especiais"].map((id) => {
+            {["viagem", "higiene", "passeios", "especiais"].map((id) => {
               const service = servicesContent.find((entry) => entry.id === id);
               if (!service) return null;
-              const title = { viagem: "Visita domiciliar", alimentacao: "Alimentação e hidratação", higiene: "Higiene e limpeza", passeios: "Passeios e atividades", especiais: "Cuidados especiais" }[id];
+              const title = { viagem: "Visita domiciliar", higiene: "Higiene e limpeza", passeios: "Passeios e atividades", especiais: "Cuidados especiais" }[id];
               return <li key={id}><a href={`/servicos/${service.slug}`}>{title}</a></li>;
             })}
             <li><a href="/servicos">Ver todos os serviços</a></li>
@@ -51,7 +51,7 @@ export default function SiteFooter() {
       </div>
       <div className="ds-footer-bottom">
         <span>© 2026 Diniz Sitter · Mariana Diniz. Todos os direitos reservados.</span>
-        <span>Feito com carinho em Osasco · Atendimento de segunda a sexta, das 8h às 19h, e sábado, das 8h às 15h. Domingo fechado.</span>
+        <span>Feito com carinho em Osasco · Atendimento de segunda a sexta, das 8h às 20h, e sábado, das 8h às 15h. Domingo fechado.</span>
       </div>
     </div>
   </footer>;

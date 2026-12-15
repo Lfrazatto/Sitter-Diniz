@@ -16,6 +16,7 @@ const ServiceDetail = lazy(() => import("./pages/ServiceDetail"));
 const PaymentReturn = lazy(() => import("./pages/PaymentReturn"));
 const MyBookings = lazy(() => import("./pages/MyBookings"));
 const Reviews = lazy(() => import("./pages/Reviews"));
+const About = lazy(() => import("./pages/About"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Privacy = lazy(() => import("./pages/Legal").then(module => ({ default: module.Privacy })));
 const Terms = lazy(() => import("./pages/Legal").then(module => ({ default: module.Terms })));
@@ -29,6 +30,7 @@ function Router() {
       <Route path="/servicos" component={Services} />
       <Route path="/servicos/:slug" component={ServiceDetail} />
       <Route path="/avaliacoes" component={Reviews} />
+      <Route path="/sobre-a-mariana" component={About} />
       <Route path="/pagamento/retorno" component={PaymentReturn} />
       <Route path="/meus-agendamentos" component={MyBookings} />
       <Route path="/politica-de-privacidade" component={Privacy} />

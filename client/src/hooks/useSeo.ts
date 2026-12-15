@@ -2,7 +2,7 @@ import { useEffect } from "react";
 
 export const SITE_URL = "https://pet-amor.pages.dev";
 
-type Seo = { title: string; description: string; path?: string; image?: string; noindex?: boolean };
+type Seo = { title: string; description: string; path?: string; image?: string; noindex?: boolean; jsonLd?: Record<string, unknown> | null };
 
 function setMeta(attr: "name" | "property", key: string, content: string) {
   let element = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
@@ -15,7 +15,7 @@ function setMeta(attr: "name" | "property", key: string, content: string) {
 }
 
 /** Título, descrição, canonical e Open Graph específicos de cada rota. */
-export function useSeo({ title, description, path = "/", image = "/assets/og-image.jpg", noindex = false }: Seo) {
+export function useSeo({ title, description, path = "/", image = "/assets/og-image.jpg", noindex = false, jsonLd = null }: Seo) {
   useEffect(() => {
     document.title = title;
     setMeta("name", "description", description);
@@ -38,5 +38,14 @@ export function useSeo({ title, description, path = "/", image = "/assets/og-ima
       document.head.appendChild(canonical);
     }
     canonical.href = `${SITE_URL}${path}`;
-  }, [title, description, path, image, noindex]);
+    let script: HTMLScriptElement | null = null;
+    if (jsonLd) {
+      script = document.createElement("script");
+      script.type = "application/ld+json";
+      script.dataset.seoJsonLd = path;
+      script.textContent = JSON.stringify(jsonLd);
+      document.head.appendChild(script);
+    }
+    return () => { script?.remove(); };
+  }, [title, description, path, image, noindex, jsonLd]);
 }
