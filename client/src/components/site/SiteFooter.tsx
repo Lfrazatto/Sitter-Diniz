@@ -21,6 +21,7 @@ export default function SiteFooter() {
             <li><a href="/avaliacoes">Avaliações e galeria</a></li>
             <li><a href="/sobre-a-mariana">Sobre a Mariana</a></li>
             <li><a href="/sobre-a-mariana">Formação e método</a></li>
+            <li><a href="/bairros">Bairros atendidos</a></li>
             <li><a href="/#duvidas">Dúvidas frequentes</a></li>
             <li><a href="/meus-agendamentos">Minhas reservas</a></li>
           </ul>

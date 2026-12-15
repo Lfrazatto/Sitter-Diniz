@@ -134,6 +134,10 @@ export async function ensureSecuritySchema(env) {
     ]) {
       try { await env.DB.prepare(statement).run(); } catch { /* índice já existe */ }
     }
+    // Registro de acessos: hash do IP (nunca o IP em texto) para auditoria.
+    try {
+      await env.DB.prepare("ALTER TABLE admin_audit ADD COLUMN ip_hash TEXT").run();
+    } catch { /* coluna já existe */ }
     return true;
   })().catch(() => {
     securitySchemaReady.delete(env.DB);
@@ -187,11 +191,24 @@ export async function clearRateLimit(env, key) {
   try { await env.DB.prepare("DELETE FROM rate_limits WHERE key = ?1").bind(key).run(); } catch { /* sem banco */ }
 }
 
-export async function auditLog(env, action, bookingCode = null) {
+export async function auditLog(env, action, bookingCode = null, request = null) {
   try {
-    await env.DB.prepare("INSERT INTO admin_audit (id, action, booking_code, created_at) VALUES (?1, ?2, ?3, ?4)")
-      .bind(crypto.randomUUID(), String(action).slice(0, 80), bookingCode ? String(bookingCode).slice(0, 40) : null, now())
-      .run();
+    // O IP é guardado como hash: serve para investigar acessos sem expor o endereço.
+    let ipHash = null;
+    if (request) {
+      const ip = clientIp(request) || "desconhecido";
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+      ipHash = [...new Uint8Array(digest).slice(0, 8)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    }
+    try {
+      await env.DB.prepare("INSERT INTO admin_audit (id, action, booking_code, created_at, ip_hash) VALUES (?1, ?2, ?3, ?4, ?5)")
+        .bind(crypto.randomUUID(), String(action).slice(0, 80), bookingCode ? String(bookingCode).slice(0, 40) : null, now(), ipHash)
+        .run();
+    } catch {
+      await env.DB.prepare("INSERT INTO admin_audit (id, action, booking_code, created_at) VALUES (?1, ?2, ?3, ?4)")
+        .bind(crypto.randomUUID(), String(action).slice(0, 80), bookingCode ? String(bookingCode).slice(0, 40) : null, now())
+        .run();
+    }
   } catch { /* auditoria nunca derruba a requisição */ }
 }
 

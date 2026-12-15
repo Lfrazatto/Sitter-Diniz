@@ -849,3 +849,17 @@ body:has(.ds-lightbox) .ds-wa-float,
 body:has(.rv-lightbox) .ds-wa-float { display: none; }
 body:has(.ds-lightbox) .ds-consent,
 body:has(.rv-lightbox) .ds-consent { display: none; }
+
+/* Bloco 6: alvos de toque com pelo menos 44 px */
+.bk-text-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+.ds-service-link { min-height: 44px; }
+.ds-service-card h2 a, .ds-service-card h3 a { display: inline-flex; align-items: center; min-height: 44px; }
+.ds-link-inline { display: inline-flex; align-items: center; min-height: 44px; }
+.ds-contact-social, .ds-contact-link { min-height: 44px; display: inline-flex; align-items: center; }
+.ds-mobile-foot a, .ds-mobile-consent { min-height: 44px; }
+.bk-consent-check { display: flex; align-items: flex-start; gap: 10px; margin: 16px 0 6px; font-size: 14px; line-height: 1.5; color: #4a3536; }
+.bk-consent-check input { width: 22px; height: 22px; flex: none; margin-top: 1px; accent-color: var(--wine); }
+.bk-consent-check a { color: var(--wine); text-decoration: underline; }
+.bk-check { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 1.5; }
+.bk-check input { width: 20px; height: 20px; flex: none; margin-top: 2px; accent-color: var(--wine); }
+.bk-pet-profile .rv-photo-preview { margin-top: 8px; }

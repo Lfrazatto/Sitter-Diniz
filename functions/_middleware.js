@@ -42,6 +42,7 @@ const SPA_ROUTES = new Set([
   "/servicos",
   "/avaliacoes",
   "/sobre-a-mariana",
+  "/bairros",
   "/meus-agendamentos",
   "/pagamento/retorno",
   "/politica-de-privacidade",
@@ -55,7 +56,7 @@ function normalize(pathname) {
 
 function isSpaRoute(pathname) {
   const path = normalize(pathname);
-  return SPA_ROUTES.has(path) || path.startsWith("/admin/") || path.startsWith("/servicos/");
+  return SPA_ROUTES.has(path) || path.startsWith("/admin/") || path.startsWith("/servicos/") || path.startsWith("/bairros/");
 }
 
 async function serveAsset(context, path, contentType, status = 200) {
@@ -71,6 +72,15 @@ async function serveAsset(context, path, contentType, status = 200) {
 export async function onRequest(context) {
   const url = new URL(context.request.url);
   const method = context.request.method;
+
+  // Domínio próprio: quando PRIMARY_DOMAIN estiver configurado (ex.:
+  // "dinizsitter.com.br"), o endereço .pages.dev redireciona em 301
+  // preservando caminho e query. As APIs continuam respondendo em ambos os
+  // domínios para não quebrar webhooks da InfinitePay já cadastrados.
+  const primaryDomain = String(context.env?.PRIMARY_DOMAIN || "").trim().replace(/^https?:\/\//, "").replace(/\/$/, "");
+  if (primaryDomain && url.hostname !== primaryDomain && url.hostname.endsWith(".pages.dev") && !url.pathname.startsWith("/api/")) {
+    return Response.redirect(`https://${primaryDomain}${url.pathname}${url.search}`, 301);
+  }
 
   if ((method === "GET" || method === "HEAD") && isSpaRoute(url.pathname)) {
     const { asset, headers } = await serveAsset(context, "/index.html", "text/html; charset=utf-8");

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 
-export const SITE_URL = "https://pet-amor.pages.dev";
+// Ao publicar no domínio próprio, rode o build com VITE_SITE_URL=https://dinizsitter.com.br
+export const SITE_URL = (String(import.meta.env.VITE_SITE_URL || "").trim().replace(/\/$/, "")) || "https://pet-amor.pages.dev";
 
 type Seo = { title: string; description: string; path?: string; image?: string; noindex?: boolean; jsonLd?: Record<string, unknown> | null };
 

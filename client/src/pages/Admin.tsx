@@ -42,6 +42,8 @@ export default function Admin() {
   useSeo({ title: "Painel administrativo — Diniz Sitter", description: "Área restrita de gestão da Diniz Sitter.", path: "/admin", noindex: true });
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [password, setPassword] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  const [totpRequired, setTotpRequired] = useState(false);
   const [loginError, setLoginError] = useState("");
   const [tab, setTab] = useState("visao");
   const [menu, setMenu] = useState(false);
@@ -85,10 +87,10 @@ export default function Admin() {
 
   async function login(event: React.FormEvent) {
     event.preventDefault(); setLoginError("");
-    const response = await fetch("/api/admin/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password }) });
+    const response = await fetch("/api/admin/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password, code: totpCode }) });
     const data = await response.json();
-    if (!response.ok) return setLoginError(data.error || "Não foi possível entrar.");
-    setPassword(""); setAuthenticated(true); await loadAdmin();
+    if (!response.ok) { if (data.totpRequired) setTotpRequired(true); return setLoginError(data.error || "Não foi possível entrar."); }
+    setPassword(""); setTotpCode(""); setAuthenticated(true); await loadAdmin();
   }
   async function logout() { await fetch("/api/admin/login", { method: "DELETE" }); setAuthenticated(false); }
   async function bookingAction(code: string, action: "cancel" | "delete" | "mark_paid" | "mark_completed") {
@@ -193,7 +195,9 @@ export default function Admin() {
   }
 
   if (authenticated === null) return <div className="admin-login"><div className="login-card"><span className="brand-mark"><PawPrint size={20} /></span><p className="eyebrow">Diniz Sitter</p><h1>Área da Mariana</h1><p>Entre para gerenciar agendamentos e pagamentos.</p><div className="loading-line" /></div></div>;
-  if (!authenticated) return <div className="admin-login"><form className="login-card" onSubmit={login}><span className="brand-mark"><LockKeyhole size={20} /></span><p className="eyebrow">Painel protegido</p><h1>Entrar no admin</h1><p>Somente a Mariana deve acessar esta área.</p><label>Senha<input type="password" autoFocus value={password} onChange={e => setPassword(e.target.value)} required /></label>{loginError && <div className="inline-notice error">{loginError}</div>}<button className="button full" type="submit">Entrar <ChevronRight size={16} /></button><Link href="/" className="back-site">← Voltar ao site</Link></form></div>;
+  if (!authenticated) return <div className="admin-login"><form className="login-card" onSubmit={login}><span className="brand-mark"><LockKeyhole size={20} /></span><p className="eyebrow">Painel protegido</p><h1>Entrar no admin</h1><p>Somente a Mariana deve acessar esta área.</p><label>Senha<input type="password" autoFocus value={password} onChange={e => setPassword(e.target.value)} required /></label>
+      {totpRequired && <label>Código do autenticador (2FA)<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={totpCode} onChange={e => setTotpCode(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="000000" required /></label>}
+      {loginError && <div className="inline-notice error">{loginError}</div>}<button className="button full" type="submit">Entrar <ChevronRight size={16} /></button><Link href="/" className="back-site">← Voltar ao site</Link></form></div>;
 
   const nav = [{ id: "visao", icon: BarChart3, label: "Visão geral" }, { id: "agenda", icon: CalendarDays, label: "Agenda" }, { id: "agendamentos", icon: CalendarDays, label: "Agendamentos" }, { id: "clientes", icon: Users, label: "Clientes" }, { id: "avaliacoes", icon: Star, label: "Avaliações" }, { id: "servicos", icon: PawPrint, label: "Serviços e valores" }, { id: "financeiro", icon: WalletCards, label: "Financeiro" }, { id: "pix", icon: Settings, label: "Configurações" }, { id: "email", icon: Mail, label: "Configuração de e-mail" }, { id: "ajuda", icon: HelpCircle, label: "Ajuda e suporte" }];
   const activeBookings = bookings.filter(item => item.status === "confirmed" || item.status === "payment_review");

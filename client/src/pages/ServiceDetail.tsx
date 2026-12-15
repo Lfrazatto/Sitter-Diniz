@@ -18,6 +18,7 @@ export default function ServiceDetail() {
   const service = serviceBySlug(params.slug || "");
   const prices = useServicePrices();
   const [openFaq, setOpenFaq] = useState(0);
+  const price = prices.find((entry) => entry.id === service?.id);
 
   const meta = service ? {
     title: service.metaTitle,
@@ -47,6 +48,7 @@ export default function ServiceDetail() {
           areaServed: [{ "@type": "City", name: "Osasco" }, { "@type": "AdministrativeArea", name: "Região de Osasco" }],
           provider: { "@type": "LocalBusiness", "@id": `${SITE_URL}/#negocio`, name: "Diniz Sitter", url: SITE_URL },
           url: `${SITE_URL}/servicos/${service.slug}`,
+          ...(price ? { offers: { "@type": "Offer", price: (price.priceCents / 100).toFixed(2), priceCurrency: "BRL", availability: "https://schema.org/InStock", url: `${SITE_URL}/servicos/${service.slug}`, seller: { "@type": "LocalBusiness", "@id": `${SITE_URL}/#negocio`, name: "Diniz Sitter" } } } : {}),
         },
         {
           "@type": "FAQPage",
@@ -69,12 +71,11 @@ export default function ServiceDetail() {
     });
     document.head.appendChild(script);
     return () => { document.getElementById(id)?.remove(); };
-  }, [service]);
+  }, [service, price]);
 
   if (!service) return <NotFound />;
 
   const item = catalog.find((entry) => entry.id === service.id);
-  const price = prices.find((entry) => entry.id === service.id);
   const Icon = item?.icon || PawPrint;
   const others = servicesContent.filter((entry) => entry.slug !== service.slug).slice(0, 3);
 

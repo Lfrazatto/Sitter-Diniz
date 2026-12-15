@@ -39,6 +39,16 @@ export default function Home() {
     title: "Diniz Sitter — Pet sitter em Osasco | Visita domiciliar e cuidado em casa",
     description: "Pet sitter em Osasco e região: visita domiciliar, banho, passeios e cuidados especiais para cães, gatos e pequenos animais. Agende online com Pix ou cartão.",
     path: "/",
+    jsonLd: {
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      "@id": "https://pet-amor.pages.dev/#faq",
+      mainEntity: faqs.map(([question, answer]) => ({
+        "@type": "Question",
+        name: question,
+        acceptedAnswer: { "@type": "Answer", text: answer },
+      })),
+    },
   });
   const prices = useServicePrices();
   const [schedule, setSchedule] = useState({ weekdaySlots: 19, saturdaySlots: 11, weekdayClose: "20:00" });

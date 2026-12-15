@@ -23,7 +23,7 @@ const groups = [
     title: "Cuidados",
     links: [
       { href: "/servicos", label: "Todos os serviços", match: "/servicos" },
-      { href: "/servicos#regioes", label: "Área de cobertura" },
+      { href: "/bairros", label: "Bairros atendidos" },
       { href: "/#como-funciona", label: "Como funciona", hash: "#como-funciona" },
     ],
   },
