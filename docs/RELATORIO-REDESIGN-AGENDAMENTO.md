@@ -3,6 +3,14 @@
 Publicado em produção em https://pet-amor.pages.dev (commits `34a357f` e `9bdffe6`, branch `main`).
 Escopo: apenas a experiência de agendamento (etapas 1 a 4 + confirmação), o restante do site, o painel, os preços, as regras da agenda e a integração InfinitePay ficaram como estavam.
 
+## Capturas
+
+![Etapa 1 — serviços](prints/agendamento-servicos.png)
+
+![Etapa 2 — data e horários](prints/agendamento-data-horarios.png)
+
+![Confirmação](prints/agendamento-sucesso.png)
+
 ## O que mudou na experiência
 
 O wizard deixou de ser uma lista vertical dentro de um cartão único e passou a ter uma estrutura de duas colunas no desktop: o formulário à esquerda e um resumo do pedido sempre visível à direita. No celular, esse resumo vira uma barra compacta que fica presa abaixo do menu, abre e fecha com um toque e acompanha a rolagem.
