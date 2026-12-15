@@ -3,9 +3,9 @@ import { Bath, Bone, Footprints, Heart, House, Sparkles, Stethoscope, Utensils, 
 export type CatalogService = { id: string; title: string; category: string; icon: LucideIcon; text: string };
 
 export const catalog: CatalogService[] = [
-  { id: "viagem", title: "Visita domiciliar", category: "Atendimentos", icon: House, text: "Alimentação, água, higiene, companhia e fotos do seu pet." },
-  { id: "pos", title: "Pós-operatório", category: "Atendimentos", icon: Stethoscope, text: "Acompanhamento atento seguindo as orientações do veterinário." },
-  { id: "fluido", title: "Fluido terapia", category: "Atendimentos", icon: Bath, text: "Administração de fluido com técnica e calma, conforme orientação veterinária." },
+  { id: "viagem", title: "Visita domiciliar", category: "Visita e companhia", icon: House, text: "Alimentação, água, higiene, companhia e fotos do seu pet." },
+  { id: "pos", title: "Pós-operatório", category: "Saúde e recuperação", icon: Stethoscope, text: "Acompanhamento atento seguindo as orientações do veterinário." },
+  { id: "fluido", title: "Fluido terapia", category: "Saúde e recuperação", icon: Bath, text: "Administração de fluido com técnica e calma, conforme orientação veterinária." },
   { id: "banho", title: "Banho simples", category: "Higiene", icon: Bath, text: "Banho simples, com calma e atenção ao jeito de cada pet." },
   { id: "alimentacao", title: "Alimentação e hidratação", category: "Rotina e bem-estar", icon: Utensils, text: "Comida conforme a rotina, água fresca, potes higienizados e petiscos autorizados." },
   { id: "higiene", title: "Higiene e limpeza", category: "Rotina e bem-estar", icon: Sparkles, text: "Limpeza do ambiente, tapetes, fezes, urina e caixas de areia." },

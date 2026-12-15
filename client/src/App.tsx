@@ -12,6 +12,7 @@ const Admin = lazy(() => import("./pages/Admin"));
 const Services = lazy(() => import("./pages/Services"));
 const PaymentReturn = lazy(() => import("./pages/PaymentReturn"));
 const MyBookings = lazy(() => import("./pages/MyBookings"));
+const Reviews = lazy(() => import("./pages/Reviews"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Privacy = lazy(() => import("./pages/Legal").then(module => ({ default: module.Privacy })));
 const Terms = lazy(() => import("./pages/Legal").then(module => ({ default: module.Terms })));
@@ -23,6 +24,7 @@ function Router() {
       <Route path="/" component={Home} />
       <Route path="/agendar" component={Home} />
       <Route path="/servicos" component={Services} />
+      <Route path="/avaliacoes" component={Reviews} />
       <Route path="/pagamento/retorno" component={PaymentReturn} />
       <Route path="/meus-agendamentos" component={MyBookings} />
       <Route path="/politica-de-privacidade" component={Privacy} />

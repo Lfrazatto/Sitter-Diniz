@@ -14,6 +14,7 @@ export default function SiteFooter() {
           <ul>
             <li><a href="/">Início</a></li>
             <li><a href="/servicos">Serviços</a></li>
+            <li><a href="/avaliacoes">Avaliações e galeria</a></li>
             <li><a href="/#sobre">Sobre a Mariana</a></li>
             <li><a href="/#diferenciais">Diferenciais</a></li>
             <li><a href="/#duvidas">Dúvidas frequentes</a></li>

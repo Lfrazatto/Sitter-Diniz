@@ -4,6 +4,7 @@ import { ArrowUpRight } from "lucide-react";
 
 const links = [
   { href: "/servicos", label: "Serviços", match: "/servicos" },
+  { href: "/avaliacoes", label: "Avaliações", match: "/avaliacoes" },
   { href: "/#sobre", label: "Sobre", hash: "#sobre" },
   { href: "/#diferenciais", label: "Diferenciais", hash: "#diferenciais" },
   { href: "/#duvidas", label: "Dúvidas", hash: "#duvidas" },

@@ -111,31 +111,32 @@ export async function isAdmin(request, env) {
  * Segurança: limite de tentativas, IP do cliente e auditoria
  * ------------------------------------------------------------------ */
 
-let securitySchemaReady = null;
+const securitySchemaReady = new WeakMap();
 
 /** Tabela de rate limit e índices auxiliares, criados de forma idempotente. */
 export async function ensureSecuritySchema(env) {
   if (!env?.DB) return false;
-  if (!securitySchemaReady) {
-    securitySchemaReady = (async () => {
-      await env.DB.prepare(
-        "CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, window_start INTEGER NOT NULL, blocked_until INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)",
-      ).run();
-      for (const statement of [
-        "CREATE INDEX IF NOT EXISTS idx_bookings_date_status ON bookings (appointment_date, status)",
-        "CREATE INDEX IF NOT EXISTS idx_bookings_created ON bookings (created_at)",
-        "CREATE INDEX IF NOT EXISTS idx_payment_transactions_booking ON payment_transactions (booking_code)",
-        "CREATE INDEX IF NOT EXISTS idx_notification_events_status ON notification_events (status, attempts)",
-      ]) {
-        try { await env.DB.prepare(statement).run(); } catch { /* índice já existe */ }
-      }
-      return true;
-    })().catch(() => {
-      securitySchemaReady = null;
-      return false;
-    });
-  }
-  return securitySchemaReady;
+  const cached = securitySchemaReady.get(env.DB);
+  if (cached) return cached;
+  const pending = (async () => {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL DEFAULT 0, window_start INTEGER NOT NULL, blocked_until INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)",
+    ).run();
+    for (const statement of [
+      "CREATE INDEX IF NOT EXISTS idx_bookings_date_status ON bookings (appointment_date, status)",
+      "CREATE INDEX IF NOT EXISTS idx_bookings_created ON bookings (created_at)",
+      "CREATE INDEX IF NOT EXISTS idx_payment_transactions_booking ON payment_transactions (booking_code)",
+      "CREATE INDEX IF NOT EXISTS idx_notification_events_status ON notification_events (status, attempts)",
+    ]) {
+      try { await env.DB.prepare(statement).run(); } catch { /* índice já existe */ }
+    }
+    return true;
+  })().catch(() => {
+    securitySchemaReady.delete(env.DB);
+    return false;
+  });
+  securitySchemaReady.set(env.DB, pending);
+  return pending;
 }
 
 export function clientIp(request) {
