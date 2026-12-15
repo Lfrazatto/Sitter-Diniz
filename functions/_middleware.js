@@ -38,6 +38,7 @@ const SECURITY_HEADERS = {
 const SPA_ROUTES = new Set([
   "/agendar",
   "/servicos",
+  "/avaliacoes",
   "/meus-agendamentos",
   "/pagamento/retorno",
   "/politica-de-privacidade",
