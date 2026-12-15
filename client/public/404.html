@@ -4,23 +4,37 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
+<meta name="theme-color" content="#7b334b" />
 <title>Página não encontrada — Diniz Sitter</title>
 <style>
-body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fffaf7;color:#392b2d;font-family:'DM Sans',Arial,sans-serif;padding:24px}
-main{max-width:480px;text-align:center}
-h1{font-family:Georgia,'Times New Roman',serif;font-weight:500;font-size:34px;color:#7b334b;margin:18px 0 10px}
-p{font-size:15px;line-height:1.6;color:#6e5c5d}
-a{display:inline-block;margin:18px 6px 0;padding:13px 20px;border-radius:9px;background:#7b334b;color:#fff;text-decoration:none;font-weight:700;font-size:14px}
-a.light{background:#fff;color:#7b334b;border:1px solid #ead8d4}
+:root{--wine:#7b334b;--wine-dark:#542638;--blush:#f4e4e3;--rose:#c58c9c;--cream:#f8f4ef;--ink:#33272b;--muted:#7a6d73;--line:#e7dad3}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(900px 420px at 50% 0%,rgba(197,140,156,.18),transparent 60%),var(--cream);color:var(--ink);font-family:'DM Sans',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;padding:28px}
+main{max-width:560px;text-align:center}
+img{width:180px;height:auto;margin:0 auto 26px;display:block}
+.mark{width:64px;height:64px;margin:0 auto 18px;display:grid;place-items:center;border-radius:50%;background:var(--blush);color:var(--wine);font-size:26px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:10.5px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+.eyebrow::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--rose);box-shadow:0 0 0 4px rgba(197,140,156,.16)}
+h1{font-family:Georgia,'Times New Roman',serif;font-weight:500;font-size:clamp(34px,6vw,50px);line-height:1.05;color:var(--ink);margin:0 0 12px;letter-spacing:-.02em}
+h1 em{color:var(--wine);font-style:italic}
+p{font-size:14px;line-height:1.7;color:var(--muted);margin:0 auto 26px;max-width:44ch}
+.actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
+a{display:inline-flex;align-items:center;justify-content:center;padding:13px 22px;border-radius:999px;background:var(--wine);color:#fff;text-decoration:none;font-weight:600;font-size:13.5px;box-shadow:0 12px 26px rgba(123,51,75,.2)}
+a.light{background:transparent;color:var(--wine);border:1px solid rgba(123,51,75,.26);box-shadow:none}
 </style>
 </head>
 <body>
 <main>
-  <div style="font-size:44px" aria-hidden="true">🐾</div>
-  <h1>Essa página não existe.</h1>
+  <img src="/logo.svg" alt="Diniz Sitter" width="180" height="44" />
+  <div class="mark" aria-hidden="true">&#9829;</div>
+  <p class="eyebrow">Erro 404</p>
+  <h1>Essa página <em>não existe.</em></h1>
   <p>O link pode ter mudado ou sido digitado errado. Que tal voltar e cuidar do seu pet?</p>
-  <a href="/">Voltar ao início</a>
-  <a class="light" href="/servicos">Ver serviços</a>
+  <div class="actions">
+    <a href="/">Voltar ao início</a>
+    <a class="light" href="/servicos">Ver serviços</a>
+    <a class="light" href="/meus-agendamentos">Minhas reservas</a>
+  </div>
 </main>
 </body>
 </html>

@@ -70,6 +70,19 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
     }
   }, []);
 
+  // Cartões de serviço do site: seleciona o serviço sem recarregar a página.
+  useEffect(() => {
+    const onSelect = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail;
+      if (!id || !defaultServices.some(service => service.id === id)) return;
+      setSelected([id]);
+      setStep(1);
+      document.getElementById("agendamento")?.scrollIntoView({ behavior: "smooth" });
+    };
+    window.addEventListener("ds:select-service", onSelect);
+    return () => window.removeEventListener("ds:select-service", onSelect);
+  }, []);
+
   // ViaCEP: preenche endereço a partir do CEP digitado.
   useEffect(() => {
     const digits = form.address.cep.replace(/\D/g, "");

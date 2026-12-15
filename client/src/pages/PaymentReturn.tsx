@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Clock3, MessageCircle, ShieldCheck } from "lucide-react";
 import { useSeo } from "@/hooks/useSeo";
+import SiteHeader from "@/components/site/SiteHeader";
+import SiteFooter from "@/components/site/SiteFooter";
 
 type Booking = { code: string; petName: string; serviceLabel: string; appointmentDate: string; appointmentTimes?: string[]; appointmentTime: string; totalCents: number; status: string; paymentStatus: string };
 type Transaction = { id: string; status: string; method: string; amountCents: number; transactionNsu?: string | null; captureMethod?: string | null };
@@ -62,25 +64,35 @@ export default function PaymentReturn() {
   }, [state, message]);
 
   return <div className="site-shell">
-    <header className="topbar"><a className="brand" href="/" aria-label="Diniz Sitter início"><img className="brand-logo" src="/logo.svg" alt="Diniz Sitter" /></a><nav className="nav-links"><a href="/">Início</a><a href="/servicos">Serviços</a><a href="/meus-agendamentos">Minhas reservas</a></nav></header>
-    <main>
-      <section className="booking-section section-pad">
-        <div className="booking-intro"><p className="eyebrow"><span className="eyebrow-dot" /> Retorno do checkout</p><h2>Um instante,<br /><em>estamos conferindo.</em></h2><p>Esta página confirma o pagamento apenas depois de validar a transação diretamente na InfinitePay. Voltar do checkout não basta.</p></div>
-        <div className="booking-card"><div className="booking-card-head"><span>Status do pagamento</span><span className="secure-label"><ShieldCheck size={15} /> seguro</span></div>
-          <div className="booking-body">
-            {state === "loading" && <p className="inline-notice"><Clock3 size={14} /> {message}</p>}
-            {state === "pending" && <p className="inline-notice"><Clock3 size={14} /> {message}</p>}
-            {state === "error" && <p className="inline-notice error">{message}</p>}
-            {state === "confirmed" && <div className="success-state"><div className="success-icon"><Check size={27} /></div><h3>Reserva confirmada!</h3><p>Pagamento aprovado pela InfinitePay e horários reservados para você.</p></div>}
-            {latest && <div className="summary-box booking-confirm"><div><span>Cobrança</span><b>{money(latest.amountCents || 0)}</b></div><small>Status: {statusText(latest.status)}{latest.captureMethod ? ` · ${latest.captureMethod === "PIX" ? "Pix" : "Cartão de crédito"}` : ""}</small>{latest.transactionNsu && <small>Identificador da transação: {latest.transactionNsu}</small>}</div>}
-            {booking && <div className="summary-box booking-confirm"><div><span>Código da reserva</span><b>{booking.code}</b></div><small>{booking.petName} · {booking.serviceLabel}</small><small>{formatDate(booking.appointmentDate)} às {(booking.appointmentTimes?.length ? booking.appointmentTimes : [booking.appointmentTime]).join(", ")}</small><small>Guarde este código para consultar ou cancelar em Minhas reservas.</small></div>}
-            {state === "pending" && <button className="outline-button" type="button" onClick={check}><Clock3 size={14} /> Verificar novamente</button>}
-            <a className="button full" href="/meus-agendamentos">Ver minhas reservas</a>
-            <a className="outline-button" href="https://wa.me/5511933753207" target="_blank" rel="noreferrer"><MessageCircle size={15} /> Falar com a Mariana</a>
+    <a className="skip-link" href="#conteudo">Pular para o conteúdo</a>
+    <SiteHeader />
+    <main id="conteudo">
+      <section className="ds-section ds-pay">
+        <div className="ds-wrap ds-pay-wrap">
+          <div className="ds-pay-head">
+            <p className="ds-eyebrow"><span /> Retorno do checkout</p>
+            <h1>Um instante, <em>estamos conferindo.</em></h1>
+            <p>Esta página confirma o pagamento apenas depois de validar a transação diretamente na InfinitePay. Voltar do checkout não basta.</p>
+          </div>
+          <div className="ds-pay-card">
+            <div className="ds-pay-card-head"><span>Status do pagamento</span><span className="ds-pay-secure"><ShieldCheck size={15} aria-hidden="true" /> ambiente seguro</span></div>
+            <div className="ds-pay-body">
+              {state === "loading" && <p className="ds-pay-notice"><Clock3 size={15} aria-hidden="true" /> {message}</p>}
+              {state === "pending" && <p className="ds-pay-notice"><Clock3 size={15} aria-hidden="true" /> {message}</p>}
+              {state === "error" && <p className="ds-pay-notice is-error">{message}</p>}
+              {state === "confirmed" && <div className="ds-pay-success"><div className="ds-pay-check"><Check size={26} aria-hidden="true" /></div><h2>Reserva confirmada!</h2><p>Pagamento aprovado pela InfinitePay e horários reservados para você.</p></div>}
+              {latest && <div className="ds-pay-box"><div><span>Cobrança</span><b>{money(latest.amountCents || 0)}</b></div><small>Status: {statusText(latest.status)}{latest.captureMethod ? ` · ${latest.captureMethod === "PIX" ? "Pix" : "Cartão de crédito"}` : ""}</small>{latest.transactionNsu && <small>Identificador da transação: {latest.transactionNsu}</small>}</div>}
+              {booking && <div className="ds-pay-box"><div><span>Código da reserva</span><b>{booking.code}</b></div><small>{booking.petName} · {booking.serviceLabel}</small><small>{formatDate(booking.appointmentDate)} às {(booking.appointmentTimes?.length ? booking.appointmentTimes : [booking.appointmentTime]).join(", ")}</small><small>Guarde este código para consultar ou cancelar em Minhas reservas.</small></div>}
+              <div className="ds-pay-actions">
+                {state === "pending" && <button className="ds-btn ds-btn-ghost" type="button" onClick={check}><Clock3 size={15} aria-hidden="true" /> Verificar novamente</button>}
+                <a className="ds-btn" href="/meus-agendamentos">Ver minhas reservas</a>
+                <a className="ds-btn ds-btn-ghost" href="https://wa.me/5511933753207" target="_blank" rel="noreferrer"><MessageCircle size={15} aria-hidden="true" /> Falar com a Mariana</a>
+              </div>
+            </div>
           </div>
         </div>
       </section>
     </main>
-    <footer><div className="brand"><img className="brand-logo brand-logo-footer" src="/logo.svg" alt="Diniz Sitter" /></div><span>Feito com carinho em Osasco · 2026</span><span>© Diniz Sitter</span></footer>
+    <SiteFooter />
   </div>;
 }

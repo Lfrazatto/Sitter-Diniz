@@ -8,6 +8,7 @@ import App from "./App";
 import { startLogin } from "./const";
 import "./index.css";
 import "./booking.css";
+import "./site.css";
 
 const queryClient = new QueryClient();
 

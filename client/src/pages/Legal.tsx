@@ -1,4 +1,6 @@
 import { ArrowLeft } from "lucide-react";
+import SiteHeader from "@/components/site/SiteHeader";
+import SiteFooter from "@/components/site/SiteFooter";
 import { useSeo } from "@/hooks/useSeo";
 
 const UPDATED = "14 de dezembro de 2026";
@@ -10,28 +12,31 @@ function LegalLayout({ title, description, path, intro, sections }: { title: str
   useSeo({ title, description, path });
   return (
     <div className="site-shell legal-page">
-      <header className="topbar">
-        <a className="brand" href="/" aria-label="Diniz Sitter início"><img className="brand-logo" src="/logo.svg" alt="Diniz Sitter" width={188} height={48} /></a>
-        <a className="text-link" href="/"><ArrowLeft size={15} aria-hidden="true" /> Voltar ao site</a>
-      </header>
-      <main id="conteudo" className="legal-content section-pad">
-        <p className="eyebrow">Diniz Sitter · documentos legais</p>
-        <h1>{title}</h1>
-        <p className="legal-updated">Última atualização: {UPDATED}</p>
-        <p className="legal-intro">{intro}</p>
-        {sections.map((section) => (
-          <section key={section.title}>
-            <h2>{section.title}</h2>
-            {section.body.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
-          </section>
-        ))}
-        <div className="legal-contact">
-          <b>Fale com a responsável</b>
-          <p>Mariana Diniz — Diniz Sitter, Osasco/SP. WhatsApp: (11) 93375-3207. <a href={WHATSAPP} target="_blank" rel="noreferrer">Abrir conversa no WhatsApp</a>.</p>
+      <a className="skip-link" href="#conteudo">Pular para o conteúdo</a>
+      <SiteHeader />
+      <main id="conteudo" className="ds-legal ds-section">
+        <div className="ds-wrap ds-legal-wrap">
+          <a className="ds-back" href="/"><ArrowLeft size={15} aria-hidden="true" /> Voltar ao site</a>
+          <p className="ds-eyebrow"><span /> Diniz Sitter · documentos legais</p>
+          <h1>{title}</h1>
+          <p className="ds-legal-updated">Última atualização: {UPDATED}</p>
+          <p className="ds-legal-intro">{intro}</p>
+          <div className="ds-legal-body">
+            {sections.map((section) => (
+              <section key={section.title}>
+                <h2>{section.title}</h2>
+                {section.body.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+              </section>
+            ))}
+          </div>
+          <div className="ds-legal-contact">
+            <b>Fale com a responsável</b>
+            <p>Mariana Diniz — Diniz Sitter, Osasco/SP. WhatsApp: (11) 93375-3207. <a href={WHATSAPP} target="_blank" rel="noreferrer">Abrir conversa no WhatsApp</a>.</p>
+          </div>
+          <div className="ds-legal-nav"><a className="ds-btn ds-btn-ghost ds-btn-sm" href="/politica-de-privacidade">Política de Privacidade</a><a className="ds-btn ds-btn-ghost ds-btn-sm" href="/termos-de-uso">Termos de Uso</a><a className="ds-btn ds-btn-sm" href="/">Voltar ao site</a></div>
         </div>
-        <div className="legal-nav"><a className="outline-button" href="/politica-de-privacidade">Política de Privacidade</a><a className="outline-button" href="/termos-de-uso">Termos de Uso</a><a className="outline-button" href="/">Voltar ao site</a></div>
       </main>
-      <footer><div className="brand"><img className="brand-logo brand-logo-footer" src="/logo.svg" alt="Diniz Sitter" width={165} height={42} /></div><nav className="footer-links" aria-label="Links do rodapé"><a href="/politica-de-privacidade">Política de Privacidade</a><a href="/termos-de-uso">Termos de Uso</a><a href="/meus-agendamentos">Minhas reservas</a></nav><span>© Diniz Sitter</span></footer>
+      <SiteFooter />
     </div>
   );
 }
@@ -96,7 +101,7 @@ export function Terms() {
     intro="Estes termos valem para o uso do site e para a contratação dos serviços de pet sitter da Diniz Sitter. Ao agendar, você declara ter lido e concordado com as condições abaixo."
     sections={[
       { title: "Serviços oferecidos", body: [
-        "A Diniz Sitter realiza visitas domiciliares, alimentação e hidratação, higiene e limpeza do ambiente, passeios, banho simples, fluido terapia conforme orientação veterinária e cuidados especiais para cães, gatos e aves, em Osasco e região.",
+        "A Diniz Sitter realiza visitas domiciliares, alimentação e hidratação, higiene e limpeza do ambiente, passeios, banho simples, fluido terapia conforme orientação veterinária e cuidados especiais para cães, gatos, aves e pequenos animais, em Osasco e região.",
         "O serviço é de pet sitter e não substitui consulta, diagnóstico, internação ou qualquer procedimento veterinário. Em situação de risco, o tutor é avisado para providenciar atendimento profissional.",
         "O atendimento acontece de segunda a sábado, entre 7h e 21h, respeitando a disponibilidade da agenda.",
       ] },

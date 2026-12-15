@@ -1,38 +1,72 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { CalendarDays, Camera, ChevronDown, ClipboardCheck, Footprints, Heart, Instagram, MapPin, Menu, MessageCircle, PawPrint, ShieldCheck, Sparkles, Stethoscope, Utensils, House, X } from "lucide-react";
+import {
+  ArrowRight, ArrowUpRight, CalendarDays, Camera, Cat, ChevronDown, ClipboardCheck,
+  Bird, Clock3, Dog, Heart, Instagram, MapPin, MessageCircle, PawPrint, Rabbit, ShieldCheck,
+  Sparkles, Stethoscope, Turtle, type LucideIcon,
+} from "lucide-react";
 import { useSeo } from "@/hooks/useSeo";
 import BookingWizard from "@/components/booking/BookingWizard";
+import SiteHeader from "@/components/site/SiteHeader";
+import SiteFooter from "@/components/site/SiteFooter";
+import Reveal from "@/components/site/Reveal";
+import CountUp from "@/components/site/CountUp";
+import { catalog, money, type ServicePrice } from "@/lib/catalog";
 import { formatDate, loadSaved, readApiResponse, type Booking, type SavedBooking } from "@/lib/booking";
 
+const species: { label: string; icon: LucideIcon }[] = [
+  { label: "Cães", icon: Dog },
+  { label: "Gatos", icon: Cat },
+  { label: "Calopsitas", icon: Bird },
+  { label: "Papagaios", icon: Bird },
+  { label: "Agapornis", icon: Bird },
+  { label: "Periquitos", icon: Bird },
+  { label: "Coelhos", icon: Rabbit },
+  { label: "Hamsters", icon: PawPrint },
+  { label: "Porquinhos-da-índia", icon: PawPrint },
+  { label: "Jabutis", icon: Turtle },
+];
+
+const processSteps = [
+  { icon: MessageCircle, title: "Primeiro contato", text: "Você conta quem é o seu pet, a rotina e o que precisa enquanto estiver fora." },
+  { icon: CalendarDays, title: "Visitas combinadas", text: "Definimos juntas a quantidade de visitas, os horários e a duração de cada uma." },
+  { icon: ClipboardCheck, title: "Rotina mapeada", text: "Alimentação, medicamentos, manias e particularidades ficam registrados antes da primeira visita." },
+  { icon: Heart, title: "Cuidado em casa", text: "O atendimento acontece no ambiente seguro do pet, seguindo o que foi combinado." },
+  { icon: Camera, title: "Atualizações para você", text: "Fotos, vídeos e recados chegam durante os atendimentos para você acompanhar de longe." },
+];
+
+const differentiators = [
+  { icon: Stethoscope, title: "Formação em Auxiliar Veterinária", text: "Repertório técnico para observar sinais, seguir orientações e agir com segurança." },
+  { icon: PawPrint, title: "Atendimento individualizado", text: "Cada visita é planejada para o jeito, o porte e o ritmo do seu pet." },
+  { icon: ShieldCheck, title: "Rotina respeitada", text: "Comida, água, passeios e descanso seguem os hábitos que o animal já conhece." },
+  { icon: Camera, title: "Atualizações durante as visitas", text: "Você recebe fotos, vídeos e recados enquanto estiver fora." },
+  { icon: MapPin, title: "Perto de você", text: "Atendimento domiciliar em Osasco e região, de segunda a sábado." },
+];
+
 const faqs = [
-  ["Quais animais são atendidos?", "Cães, gatos e pássaros. Cada atendimento é adaptado à rotina, porte e personalidade do animal."],
+  ["Quais animais são atendidos?", "Cães, gatos, aves e pequenos animais. Cada atendimento é adaptado à rotina, porte e personalidade do pet."],
   ["Como funciona a visita domiciliar?", "Você escolhe o serviço, a data e quantos horários quiser no mesmo dia. Durante cada visita, seu pet recebe os cuidados combinados e você recebe atualizações."],
-  ["Posso agendar mais de um horário no mesmo dia?", "Sim. Na etapa de horário você pode marcar vários horários para a mesma data — por exemplo 09:00 e 17:00 — e o valor é calculado por visita."],
+  ["Posso agendar mais de um horário no mesmo dia?", "Sim. Na etapa de horário você pode marcar até 6 horários para a mesma data — por exemplo 09:00 e 17:00 — e o valor é calculado por visita."],
   ["Quando minha reserva é confirmada?", "A reserva só é gerada depois que o pagamento integral é conferido pela Mariana. Antes disso o horário fica apenas segurado por 30 minutos."],
   ["Como funciona o pagamento?", "Depois de escolher os serviços e os horários, você é levado ao checkout seguro da InfinitePay e paga com Pix ou cartão de crédito em até 12x. A reserva é confirmada automaticamente depois que o backend valida o pagamento na InfinitePay."],
   ["Posso cancelar um agendamento?", "Sim. Em Minhas reservas, informe o código da reserva e o WhatsApp usado no cadastro. Reservas feitas neste mesmo navegador aparecem automaticamente para consulta e cancelamento."],
 ];
-const serviceDetails = [
-  { icon: Utensils, title: "Alimentação e hidratação", text: "Alimentação conforme a rotina, água fresca, higienização dos potes e petiscos autorizados." },
-  { icon: Sparkles, title: "Higiene e limpeza", text: "Limpeza do ambiente, recolhimento de fezes e urina, troca de tapetes e limpeza de caixas de areia." },
-  { icon: Footprints, title: "Passeios e atividades", text: "Passeios combinados, exercícios e atividades recreativas adequadas ao animal." },
-  { icon: Stethoscope, title: "Cuidados especiais", text: "Medicamentos conforme orientação e capacitação, atenção a animais idosos e observação de alterações." },
-  { icon: House, title: "Visita domiciliar", text: "Alimentação, água, higiene, companhia e fotos do seu pet enquanto você viaja ou trabalha." },
-  { icon: Heart, title: "Fluido terapia e banho simples", text: "Fluido terapia conforme orientação veterinária e banho simples, com calma e atenção ao jeito de cada pet." },
+
+const trustPoints = [
+  { icon: Stethoscope, title: "Formação verificável", text: "Auxiliar Veterinária — base para cuidar com técnica e calma." },
+  { icon: ShieldCheck, title: "Pagamento pelo gateway", text: "Checkout InfinitePay com Pix ou cartão; a reserva é confirmada após validação." },
+  { icon: Clock3, title: "Horário segurado por 30 minutos", text: "Tempo para concluir o pagamento sem perder o horário escolhido." },
+  { icon: CalendarDays, title: "Consulta pelo código da reserva", text: "Acompanhe ou cancele em Minhas reservas a qualquer momento." },
 ];
-const petTypes = ["Cães", "Gatos", "Calopsitas", "Papagaios", "Agapornis", "Periquitos", "Coelhos", "Hamsters", "Porquinhos-da-índia", "Jabutis"];
-const processSteps = ["Primeiro contato e identificação das necessidades.", "Definição da quantidade e duração das visitas.", "Conhecimento da rotina e particularidades do pet.", "Realização dos atendimentos conforme combinado.", "Envio de fotos, vídeos e atualizações ao tutor."];
-const differentiators = ["Atendimento individualizado.", "Respeito à rotina do animal.", "Carinho, responsabilidade e dedicação.", "Atualizações durante as visitas.", "Formação em Auxiliar Veterinária."];
 
 export default function Home() {
   const [location] = useLocation();
   useSeo({
     title: "Diniz Sitter — Pet sitter em Osasco | Visita domiciliar e cuidado em casa",
-    description: "Pet sitter em Osasco e região: visita domiciliar, alimentação, banho, passeios e cuidados especiais para cães, gatos e aves. Agende online com Pix ou cartão.",
+    description: "Pet sitter em Osasco e região: visita domiciliar, alimentação, banho, passeios e cuidados especiais para cães, gatos e pequenos animais. Agende online com Pix ou cartão.",
     path: location === "/meus-agendamentos" ? "/meus-agendamentos" : "/",
   });
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [prices, setPrices] = useState<ServicePrice[]>([]);
   const [openFaq, setOpenFaq] = useState(0);
   const [lookup, setLookup] = useState({ code: "", phone: "" });
   const [foundBooking, setFoundBooking] = useState<Booking | null>(null);
@@ -40,9 +74,15 @@ export default function Home() {
   const [savedDetails, setSavedDetails] = useState<Booking[]>([]);
   const [cancelNotice, setCancelNotice] = useState("");
 
+  useEffect(() => {
+    fetch("/api/settings")
+      .then(response => response.ok ? response.json() : null)
+      .then(data => setPrices(data?.services || []))
+      .catch(() => undefined);
+  }, []);
+
   useEffect(() => { setSaved(loadSaved()); }, []);
 
-  // Reservas feitas neste navegador: consultadas pelo token individual, sem pedir telefone.
   useEffect(() => {
     if (location !== "/meus-agendamentos" || !saved.length) return;
     let active = true;
@@ -76,6 +116,14 @@ export default function Home() {
     }
   }
 
+  function selectService(event: React.MouseEvent<HTMLAnchorElement>, id: string) {
+    if (location !== "/") return;
+    event.preventDefault();
+    window.dispatchEvent(new CustomEvent("ds:select-service", { detail: id }));
+    window.history.replaceState(null, "", `/?service=${id}#agendamento`);
+  }
+
+  const servicePrice = (id: string) => prices.find(item => item.id === id);
   const statusLabel = (item: Booking) => item.status === "cancelled" ? "Cancelado" : item.status === "payment_review" ? "Em análise" : item.status === "expired" ? "Expirado" : item.paymentStatus === "paid" ? "Confirmado" : "Aguardando pagamento";
   const bookingCard = (item: Booking, withCancel = true) => (
     <div className="lookup-result" key={item.code}>
@@ -89,75 +137,209 @@ export default function Home() {
 
   return <div className="site-shell">
     <a className="skip-link" href="#conteudo">Pular para o conteúdo</a>
-    <header className="topbar">
-      <a className="brand" href="#inicio" aria-label="Diniz Sitter início"><img className="brand-logo" src="/logo.svg" alt="Diniz Sitter" width={188} height={48} /></a>
-      <nav className={mobileOpen ? "nav-links open" : "nav-links"} aria-label="Menu principal">
-        <a href="#inicio" onClick={() => setMobileOpen(false)}>Início</a>
-        <a href="/servicos" onClick={() => setMobileOpen(false)}>Serviços</a>
-        <a href="#pets" onClick={() => setMobileOpen(false)}>Pets</a>
-        <a href="#como-funciona" onClick={() => setMobileOpen(false)}>Como funciona</a>
-        <a href="#diferenciais" onClick={() => setMobileOpen(false)}>Diferenciais</a>
-        <a href="#agendamento" onClick={() => setMobileOpen(false)}>Agendamento</a>
-        <a href="#sobre" onClick={() => setMobileOpen(false)}>Sobre mim</a>
-        <a href="#duvidas" onClick={() => setMobileOpen(false)}>Dúvidas</a>
-        <a href="#contato" onClick={() => setMobileOpen(false)}>Contato</a>
-        <a href="/meus-agendamentos" onClick={() => setMobileOpen(false)}>Minhas reservas</a>
-      </nav>
-      <div className="top-actions">
-        <a className="button button-small" href="#agendamento">Agendar <span aria-hidden="true">↗</span></a>
-        <button className="menu-button" type="button" aria-expanded={mobileOpen} aria-label={mobileOpen ? "Fechar menu" : "Abrir menu"} onClick={() => setMobileOpen(!mobileOpen)}>{mobileOpen ? <X size={20} /> : <Menu size={20} />}</button>
-      </div>
-    </header>
+    <SiteHeader />
     <main id="conteudo">
-      <section id="inicio" className="hero section-pad">
-        <div className="hero-copy">
-          <p className="eyebrow"><span className="eyebrow-dot" /> Cuidado que deixa o coração tranquilo</p>
-          <h1>Seu pet merece cuidado, <em>mesmo quando você estiver longe.</em></h1>
-          <p className="hero-sub">Cuidados com carinho, atenção e responsabilidade para o seu melhor amigo continuar bem em casa.</p>
-          <div className="hero-actions">
-            <a className="button" href="#agendamento">Quero agendar <span aria-hidden="true">↗</span></a>
-            <a className="text-link" href="/servicos">Conheça os serviços <span aria-hidden="true">→</span></a>
+      <section className="ds-hero" id="inicio">
+        <div className="ds-wrap ds-hero-grid">
+          <div className="ds-hero-copy">
+            <p className="ds-eyebrow"><span /> Pet sitter em Osasco e região</p>
+            <h1>Seu pet cuidado com carinho, <em>mesmo quando você não está por perto.</em></h1>
+            <p className="ds-lead">Cuidado domiciliar para cães, gatos e pequenos animais em Osasco e região.</p>
+            <div className="ds-hero-actions">
+              <a className="ds-btn ds-btn-lg" href="#agendamento">Agendar atendimento <ArrowUpRight size={17} aria-hidden="true" /></a>
+              <a className="ds-btn ds-btn-ghost ds-btn-lg" href="/servicos">Conheça nossos serviços <ArrowRight size={16} aria-hidden="true" /></a>
+            </div>
+            <ul className="ds-hero-meta">
+              <li><ShieldCheck size={17} aria-hidden="true" /><span>Formação em<br /><b>Auxiliar Veterinária</b></span></li>
+              <li><Camera size={17} aria-hidden="true" /><span>Atualizações<br /><b>durante as visitas</b></span></li>
+              <li><MapPin size={17} aria-hidden="true" /><span>Osasco e região<br /><b>atendimento domiciliar</b></span></li>
+            </ul>
           </div>
-          <div className="hero-trust">
-            <div className="avatar-stack" aria-hidden="true"><span>🐶</span><span>🐱</span><span>🐦</span></div>
-            <div><p><b>Atendimento próximo</b> em Osasco e região</p><small>Visitas com atualizações para o tutor</small></div>
+          <div className="ds-hero-visual">
+            <div className="ds-hero-frame">
+              <img src="/assets/pets-home.webp" alt="Cão e gato descansando em casa" width={612} height={408} fetchPriority="high" decoding="async" />
+            </div>
+            <div className="ds-hero-tag"><MapPin size={14} aria-hidden="true" /> Osasco · SP</div>
+            <div className="ds-float-card">
+              <span><PawPrint size={18} aria-hidden="true" /></span>
+              <div><b>Rotina respeitada</b><small>Cada pet no seu próprio ritmo</small></div>
+            </div>
           </div>
         </div>
-        <div className="hero-visual">
-          <div className="hero-image-wrap">
-            <img src="/assets/pets-home.webp" alt="Cão e gato descansando em casa" width={612} height={408} fetchPriority="high" decoding="async" />
-            <div className="image-note"><span className="note-icon"><Heart size={16} fill="currentColor" /></span><div><b>Bem cuidados</b><small>e muito amados</small></div></div>
-          </div>
-          <div className="scribble">cuidado<br /><span>de verdade</span> <Sparkles size={17} /></div>
+      </section>
+
+      <section className="ds-metrics" aria-label="Números do atendimento">
+        <div className="ds-wrap ds-metrics-grid">
+          <div><strong><CountUp value={catalog.length} /></strong><span>serviços para escolher</span></div>
+          <div><strong><CountUp value={species.length} /></strong><span>tipos de pets atendidos</span></div>
+          <div><strong><CountUp value={18} /></strong><span>horários disponíveis por dia</span></div>
+          <div><strong>7h–21h</strong><span>atendimento de segunda a sábado</span></div>
         </div>
       </section>
-      <section className="proof-strip" aria-label="Diferenciais do atendimento">
-        <div><ShieldCheck size={22} aria-hidden="true" /><span><b>Formação em</b> Auxiliar Veterinária</span></div>
-        <div><Heart size={22} aria-hidden="true" /><span><b>Atualizações</b> para você acompanhar</span></div>
-        <div><MapPin size={22} aria-hidden="true" /><span><b>Atendimento</b> em Osasco e região</span></div>
+
+      <section className="ds-section ds-services" id="servicos">
+        <div className="ds-wrap">
+          <Reveal>
+            <div className="ds-section-head">
+              <div>
+                <p className="ds-eyebrow"><span /> Cuidado sob medida</p>
+                <h2>Serviços para cada <em>rotina.</em></h2>
+              </div>
+              <p>Visitas pensadas para manter o bem-estar do seu pet em casa. Os valores abaixo vêm direto do painel da Mariana e são atualizados automaticamente.</p>
+            </div>
+          </Reveal>
+          <div className="ds-service-grid">
+            {catalog.map((service, index) => {
+              const current = servicePrice(service.id);
+              const Icon = service.icon;
+              return <Reveal key={service.id} delay={index * 60}>
+                <article className="ds-service-card">
+                  <div className="ds-service-top">
+                    <span className="ds-service-icon"><Icon size={21} aria-hidden="true" /></span>
+                    <span className="ds-service-tag">{service.category}</span>
+                  </div>
+                  <h3>{service.title}</h3>
+                  <p>{service.text}</p>
+                  <div className="ds-service-meta">
+                    <b>{current ? money(current.priceCents) : "Consulte"}</b>
+                    <span><Clock3 size={13} aria-hidden="true" /> {current ? `${current.duration} min` : "atendimento"}</span>
+                  </div>
+                  <a className="ds-service-link" href={`/?service=${service.id}#agendamento`} onClick={event => selectService(event, service.id)}>
+                    Selecionar e agendar <ArrowUpRight size={15} aria-hidden="true" />
+                  </a>
+                </article>
+              </Reveal>;
+            })}
+          </div>
+          <Reveal>
+            <div className="ds-service-foot">
+              <p><b>Precisa de algo diferente?</b> Conte a rotina do seu pet e combinamos o melhor formato de atendimento.</p>
+              <a className="ds-btn ds-btn-ghost" href="/servicos">Ver todos os serviços <ArrowRight size={16} aria-hidden="true" /></a>
+            </div>
+          </Reveal>
+        </div>
       </section>
-      <section id="servicos" className="section-pad services-section">
-        <div className="section-heading"><div><p className="eyebrow">Nossos serviços</p><h2>Cuidado completo<br /><em>para cada rotina.</em></h2></div><p>Visitas pensadas para cuidar do seu pet com atenção, presença e responsabilidade.</p></div>
-        <div className="detail-service-grid">{serviceDetails.map(({ icon: Icon, title, text }) => <article className="detail-service-card" key={title}><span className="detail-service-icon"><Icon size={21} aria-hidden="true" /></span><h3>{title}</h3><p>{text}</p></article>)}</div>
-        <div className="service-booking-note"><div><b>Também oferecemos atendimentos personalizados.</b><span>Conte a rotina do seu pet e combinamos o melhor formato.</span></div><a className="button button-small" href="/servicos">Ver serviços e agendar <span aria-hidden="true">↗</span></a></div>
+
+      <section className="ds-section ds-species" id="pets">
+        <div className="ds-wrap ds-species-grid">
+          <Reveal className="ds-species-visual">
+            <img src="/assets/pets-atendidos.webp" alt="Cães, gatos, aves e pequenos animais atendidos pela Diniz Sitter" width={1600} height={900} loading="lazy" decoding="async" />
+          </Reveal>
+          <Reveal delay={80} className="ds-species-copy">
+            <p className="ds-eyebrow"><span /> Espécies atendidas</p>
+            <h2>Cada espécie tem <em>seu próprio jeito.</em></h2>
+            <p className="ds-lead-sm">O atendimento respeita a rotina, o espaço e as necessidades de cada animal, com cuidado próximo e comunicação constante com o tutor.</p>
+            <ul className="ds-species-list">
+              {species.map(({ label, icon: Icon }) => <li key={label}><Icon size={16} aria-hidden="true" /> {label}</li>)}
+            </ul>
+          </Reveal>
+        </div>
       </section>
-      <section id="pets" className="pets-section section-pad">
-        <div className="pets-visual"><img src="/assets/pets-atendidos.webp" alt="Cães, gatos, aves e pequenos animais atendidos pela Diniz Sitter" width={1600} height={900} loading="lazy" decoding="async" /></div>
-        <div className="pets-copy"><p className="eyebrow">Atendemos diferentes tipos de pets</p><h2>Cada espécie tem<br /><em>seu próprio jeito.</em></h2><p>O atendimento respeita a rotina, o espaço e as necessidades de cada animal, com cuidado próximo e comunicação com o tutor.</p><div className="pet-type-list">{petTypes.map(type => <span key={type}><PawPrint size={13} aria-hidden="true" /> {type}</span>)}</div></div>
+
+      <section className="ds-section ds-process" id="como-funciona">
+        <div className="ds-wrap">
+          <Reveal>
+            <div className="ds-section-head">
+              <div>
+                <p className="ds-eyebrow"><span /> Como funciona</p>
+                <h2>Do primeiro contato <em>às atualizações.</em></h2>
+              </div>
+              <p>Um processo simples para deixar tudo combinado antes da primeira visita — sem pressa e sem surpresas.</p>
+            </div>
+          </Reveal>
+          <ol className="ds-process-grid">
+            {processSteps.map(({ icon: Icon, title, text }, index) => <Reveal key={title} delay={index * 60}>
+              <li className="ds-process-step">
+                <span className="ds-process-number">0{index + 1}</span>
+                <span className="ds-process-icon"><Icon size={20} aria-hidden="true" /></span>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </li>
+            </Reveal>)}
+          </ol>
+        </div>
       </section>
-      <section id="como-funciona" className="process-section section-pad">
-        <div className="section-heading"><div><p className="eyebrow">Como funciona o atendimento?</p><h2>Do primeiro contato<br /><em>às atualizações.</em></h2></div><p>Um processo simples para deixar tudo combinado antes da primeira visita.</p></div>
-        <div className="process-grid">{processSteps.map((text, index) => <article className="process-card" key={text}><span className="process-number">0{index + 1}</span><span className="process-icon">{index === 0 ? <MessageCircle size={19} /> : index === 1 ? <CalendarDays size={19} /> : index === 2 ? <ClipboardCheck size={19} /> : index === 3 ? <Heart size={19} /> : <Camera size={19} />}</span><p>{text}</p></article>)}</div>
+
+      <section className="ds-section ds-about" id="sobre">
+        <div className="ds-wrap ds-about-grid">
+          <Reveal className="ds-about-gallery">
+            <div className="ds-about-photo is-main">
+              <img src="/assets/mariana-pet-01.webp" alt="Mariana cuidando de um pet durante um atendimento" width={700} height={933} loading="lazy" decoding="async" />
+            </div>
+            <div className="ds-about-photo is-small">
+              <img src="/assets/mariana-pet-02.webp" alt="Mariana ao lado de um paciente atendido pela Diniz Sitter" width={700} height={933} loading="lazy" decoding="async" />
+            </div>
+            <span className="ds-about-badge"><PawPrint size={15} aria-hidden="true" /> Mariana + seus pacientes</span>
+          </Reveal>
+          <Reveal delay={80} className="ds-about-copy">
+            <p className="ds-eyebrow"><span /> Quem cuida do seu pet</p>
+            <h2>Mais que cuidado. <em>Presença.</em></h2>
+            <p>Eu sou a Mariana, apaixonada por animais e fundadora da Diniz Sitter. Criei este espaço para que você possa viajar, trabalhar ou simplesmente respirar tranquilo sabendo que seu melhor amigo está em boas mãos.</p>
+            <p>Sou formada em Auxiliar Veterinária e meu trabalho respeita a rotina de cada animal, transformando cada visita em um momento seguro, leve e cheio de carinho.</p>
+            <ul className="ds-about-points">
+              <li><Stethoscope size={17} aria-hidden="true" /> Formação em Auxiliar Veterinária</li>
+              <li><Heart size={17} aria-hidden="true" /> Cuidado individual, no ambiente do pet</li>
+              <li><MapPin size={17} aria-hidden="true" /> Atendimento em Osasco e região</li>
+            </ul>
+            <div className="ds-about-actions">
+              <a className="ds-btn" href="#agendamento">Agendar com a Mariana <ArrowUpRight size={16} aria-hidden="true" /></a>
+              <a className="ds-link" href="https://www.instagram.com/diniz.sitter" target="_blank" rel="noreferrer"><Instagram size={16} aria-hidden="true" /> @diniz.sitter</a>
+            </div>
+            <div className="ds-signature">Mariana <small>Diniz Sitter</small></div>
+          </Reveal>
+        </div>
       </section>
-      <section id="diferenciais" className="difference-section section-pad">
-        <div className="difference-copy"><p className="eyebrow">Nossos diferenciais</p><h2>Presença que traz<br /><em>tranquilidade.</em></h2><p>O pet sitter acompanha o animal no ambiente em que ele já se sente seguro, mantendo hábitos e cuidados combinados com a família.</p><div className="difference-list">{differentiators.map(text => <span key={text}><ShieldCheck size={16} aria-hidden="true" /> {text}</span>)}</div></div>
-        <div className="difference-note"><span className="secure-card-icon"><Stethoscope size={22} /></span><h3>Responsabilidade em cada visita</h3><p>O serviço de Pet Sitter não substitui consultas, diagnósticos ou procedimentos veterinários. Em caso de necessidade, o tutor é avisado para buscar atendimento profissional.</p></div>
+
+      <section className="ds-section ds-diff" id="diferenciais">
+        <div className="ds-wrap">
+          <Reveal>
+            <div className="ds-section-head">
+              <div>
+                <p className="ds-eyebrow"><span /> Diferenciais</p>
+                <h2>Presença que traz <em>tranquilidade.</em></h2>
+              </div>
+              <p>O pet fica no ambiente em que já se sente seguro, com hábitos e cuidados combinados com a família.</p>
+            </div>
+          </Reveal>
+          <div className="ds-diff-grid">
+            {differentiators.map(({ icon: Icon, title, text }, index) => <Reveal key={title} delay={index * 55}>
+              <article className="ds-diff-card">
+                <span className="ds-diff-icon"><Icon size={20} aria-hidden="true" /></span>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </article>
+            </Reveal>)}
+          </div>
+          <Reveal>
+            <div className="ds-vet-note">
+              <Stethoscope size={22} aria-hidden="true" />
+              <p><b>Responsabilidade em cada visita.</b> O serviço de pet sitter não substitui consultas, diagnósticos ou procedimentos veterinários. Em caso de necessidade, o tutor é avisado para buscar atendimento profissional.</p>
+            </div>
+          </Reveal>
+        </div>
       </section>
-      <section id="sobre" className="about-section section-pad">
-        <div className="about-photo about-gallery"><div className="about-gallery-track">{[1, 2, 3, 4, 1, 2, 3, 4].map((photo, index) => <img key={`${photo}-${index}`} src={`/assets/mariana-pet-0${photo}.webp`} alt={`Mariana cuidando de um paciente ${photo}`} width={700} height={933} loading="lazy" decoding="async" />)}</div><div className="mini-badge"><PawPrint size={16} aria-hidden="true" /> Mariana + seus pacientes</div><span className="gallery-hint">passe o mouse para pausar</span></div>
-        <div className="about-copy"><p className="eyebrow">Quem cuida do seu pet</p><h2>Mais que cuidado.<br /><em>Presença.</em></h2><p>Eu sou a Mariana, apaixonada por animais e fundadora da Diniz Sitter. Criei este espaço para que você possa viajar, trabalhar ou simplesmente respirar tranquilo sabendo que seu melhor amigo está em boas mãos.</p><p>Meu trabalho respeita a rotina de cada animal e transforma cada visita em um momento seguro, leve e cheio de carinho.</p><a className="text-link" href="#contato">Vamos conversar <span aria-hidden="true">→</span></a><div className="signature">Mariana <small>Diniz Sitter</small></div></div>
+
+      <section className="ds-section ds-trust" id="confianca">
+        <div className="ds-wrap ds-trust-grid">
+          <Reveal className="ds-trust-copy">
+            <p className="ds-eyebrow"><span /> Confiança</p>
+            <h2>Confiança que <em>se confere.</em></h2>
+            <p>Antes de deixar seu pet aos cuidados da Diniz Sitter, você pode verificar cada compromisso do atendimento. Depoimentos de tutores serão publicados aqui à medida que forem autorizados — nenhum relato fictício é exibido.</p>
+            <a className="ds-btn ds-btn-ghost" href="https://wa.me/5511933753207" target="_blank" rel="noreferrer"><MessageCircle size={16} aria-hidden="true" /> Conversar no WhatsApp</a>
+          </Reveal>
+          <div className="ds-trust-list">
+            {trustPoints.map(({ icon: Icon, title, text }, index) => <Reveal key={title} delay={index * 60}>
+              <div className="ds-trust-item">
+                <span><Icon size={18} aria-hidden="true" /></span>
+                <div><b>{title}</b><p>{text}</p></div>
+              </div>
+            </Reveal>)}
+          </div>
+        </div>
       </section>
+
       <BookingWizard onSaved={() => setSaved(loadSaved())} />
+
       {location === "/meus-agendamentos" && <section className="customer-area section-pad" id="meus-agendamentos">
         <div><p className="eyebrow">Área do cliente</p><h2>Minhas <em>reservas.</em></h2><p>As reservas feitas neste navegador aparecem automaticamente. Em outro aparelho, informe o código da reserva e o WhatsApp usado no cadastro.</p></div>
         <div className="customer-card">
@@ -172,18 +354,44 @@ export default function Home() {
           <p className="lookup-note">Por segurança, a consulta mostra apenas o essencial: pet, serviço, data, horário, valor e situação. O endereço completo fica visível só para a administração.</p>
         </div>
       </section>}
-      <section id="duvidas" className="faq-section section-pad">
-        <div><p className="eyebrow">Dúvidas frequentes</p><h2>Tudo bem<br /><em>explicadinho.</em></h2><p className="faq-note">Ainda ficou alguma dúvida? <a href="#contato">Manda uma mensagem</a>, vou adorar ajudar.</p></div>
-        <div className="faq-list">{faqs.map(([q, a], i) => <div className={openFaq === i ? "faq-item open" : "faq-item"} key={q}><button type="button" aria-expanded={openFaq === i} onClick={() => setOpenFaq(openFaq === i ? -1 : i)}><span>{q}</span><ChevronDown size={18} aria-hidden="true" /></button>{openFaq === i && <p>{a}</p>}</div>)}</div>
+
+      <section className="ds-section ds-faq" id="duvidas">
+        <div className="ds-wrap ds-faq-grid">
+          <Reveal className="ds-faq-copy">
+            <p className="ds-eyebrow"><span /> Dúvidas frequentes</p>
+            <h2>Tudo bem <em>explicadinho.</em></h2>
+            <p className="ds-lead-sm">Ainda ficou alguma dúvida? <a className="ds-link-inline" href="#contato">Manda uma mensagem</a>, vou adorar ajudar.</p>
+          </Reveal>
+          <div className="ds-faq-list">
+            {faqs.map(([question, answer], index) => <div className={`ds-faq-item ${openFaq === index ? "is-open" : ""}`} key={question}>
+              <button type="button" aria-expanded={openFaq === index} onClick={() => setOpenFaq(openFaq === index ? -1 : index)}>
+                <span>{question}</span><ChevronDown size={18} aria-hidden="true" />
+              </button>
+              <div className="ds-faq-answer" hidden={openFaq !== index}><p>{answer}</p></div>
+            </div>)}
+          </div>
+        </div>
       </section>
-      <section id="contato" className="contact-section section-pad">
-        <div className="contact-card"><div><p className="eyebrow">Vamos cuidar juntos?</p><h2>Seu pet em boas mãos<br /><em>começa aqui.</em></h2><p>Atendimento em Osasco e região, de segunda a sábado, das 8h às 21h.</p></div><div className="contact-actions"><a className="button light" href="https://wa.me/5511933753207" target="_blank" rel="noreferrer"><MessageCircle size={18} /> WhatsApp</a><a className="contact-social" href="https://www.instagram.com/diniz.sitter" target="_blank" rel="noreferrer"><Instagram size={18} /> @diniz.sitter</a></div></div>
+
+      <section className="ds-section ds-contact" id="contato">
+        <div className="ds-wrap">
+          <Reveal>
+            <div className="ds-contact-card">
+              <div>
+                <p className="ds-eyebrow"><span /> Vamos cuidar juntos?</p>
+                <h2>Seu pet em boas mãos <em>começa aqui.</em></h2>
+                <p>Atendimento em Osasco e região, de segunda a sábado, das 7h às 21h.</p>
+              </div>
+              <div className="ds-contact-actions">
+                <a className="ds-btn ds-btn-light" href="https://wa.me/5511933753207" target="_blank" rel="noreferrer"><MessageCircle size={18} aria-hidden="true" /> WhatsApp</a>
+                <a className="ds-contact-social" href="https://www.instagram.com/diniz.sitter" target="_blank" rel="noreferrer"><Instagram size={18} aria-hidden="true" /> @diniz.sitter</a>
+                <a className="ds-contact-link" href="#agendamento">Agendar atendimento <ArrowUpRight size={15} aria-hidden="true" /></a>
+              </div>
+            </div>
+          </Reveal>
+        </div>
       </section>
     </main>
-    <footer>
-      <div className="brand"><img className="brand-logo brand-logo-footer" src="/logo.svg" alt="Diniz Sitter" width={165} height={42} /></div>
-      <nav className="footer-links" aria-label="Links do rodapé"><a href="/politica-de-privacidade">Política de Privacidade</a><a href="/termos-de-uso">Termos de Uso</a><a href="/meus-agendamentos">Minhas reservas</a></nav>
-      <span>Feito com carinho em Osasco · 2026</span><span>© Diniz Sitter</span>
-    </footer>
+    <SiteFooter />
   </div>;
 }
