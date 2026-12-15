@@ -332,3 +332,7 @@
 .bk-pet-profile summary:focus-visible { outline: 2px solid var(--wine); outline-offset: 2px; border-radius: 6px; }
 .bk-pet-profile-note { font-size: 12px; line-height: 1.6; color: var(--muted); margin: 0 0 12px; }
 .bk-pet-profile textarea { min-height: 64px; resize: vertical; }
+/* Contraste mínimo AA para textos pequenos do agendamento */
+.bk-intro .eyebrow, .bk-intro .eyebrow-dot + span { color: #6b5a61; }
+.bk-intro > .bk-intro-copy > p:not(.eyebrow) { color: #5f5057; }
+.bk-progress-text small { color: #6b5a61; }

@@ -39,8 +39,9 @@ export default function AnimatedMoney({ cents, className, duration = 600 }: Prop
   }, [safe, duration]);
 
   return (
-    <span className={className} aria-label={moneyFromCents(safe)}>
+    <span className={className}>
       <span aria-hidden="true">{moneyFromCents(display)}</span>
+      <span className="sr-only">{moneyFromCents(safe)}</span>
     </span>
   );
 }

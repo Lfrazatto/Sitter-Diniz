@@ -166,16 +166,16 @@ export default function Home() {
               <p>Um processo simples para deixar tudo combinado antes da primeira visita — sem pressa e sem surpresas.</p>
             </div>
           </Reveal>
-          <ol className="ds-process-grid">
+          <div className="ds-process-grid" role="list">
             {processSteps.map(({ icon: Icon, title, text }, index) => <Reveal key={title} delay={index * 60}>
-              <li className="ds-process-step">
+              <div className="ds-process-step" role="listitem">
                 <span className="ds-process-number">0{index + 1}</span>
                 <span className="ds-process-icon"><Icon size={20} aria-hidden="true" /></span>
                 <h3>{title}</h3>
                 <p>{text}</p>
-              </li>
+              </div>
             </Reveal>)}
-          </ol>
+          </div>
         </div>
       </section>
 

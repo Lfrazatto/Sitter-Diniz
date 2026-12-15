@@ -632,3 +632,4 @@ main [id], section[id] { scroll-margin-top: 92px; }
      para o CTA principal não ficar atrás da barra fixa de agendamento. */
   .ds-hero-actions-home .ds-btn-ghost { display: none; }
 }
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

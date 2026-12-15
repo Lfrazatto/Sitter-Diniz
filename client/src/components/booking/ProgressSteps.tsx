@@ -29,7 +29,7 @@ export default function ProgressSteps({ current, onNavigate }: Props) {
                 onClick={() => reachable && onNavigate(item.number)}
                 disabled={!reachable}
                 aria-current={state === "current" ? "step" : undefined}
-                aria-label={`Etapa ${item.number} de 4: ${item.label}${state === "done" ? " (concluída)" : state === "current" ? " (atual)" : ""}`}
+                aria-label={`${String(item.number).padStart(2, "0")} ${item.label} ${item.hint} — etapa ${item.number} de 4${state === "done" ? " (concluída)" : state === "current" ? " (atual)" : ""}`}
               >
                 <span className="bk-progress-dot">{state === "done" ? <Check size={14} aria-hidden="true" /> : String(item.number).padStart(2, "0")}</span>
                 <span className="bk-progress-text"><b>{item.label}</b><small>{item.hint}</small></span>
