@@ -3,6 +3,13 @@ name = "pet-amor"
 compatibility_date = "2025-06-01"
 pages_build_output_dir = "dist/public"
 
+# O projeto Pages usa este arquivo como fonte de verdade dos bindings.
+# Reassocia o banco já existente diniz-sitter-prod; não cria nem migra o D1.
+[[d1_databases]]
+binding = "DB"
+database_name = "diniz-sitter-prod"
+database_id = "bdec2ea8-3b2e-4aca-9f23-11a0cfb546d1"
+
 # Bucket de fotos de depoimentos/galeria (binding MEDIA). Fica desligado até o
 # bucket "diniz-media" existir no R2, porque o Pages recusa publicar um binding
 # que aponta para bucket inexistente. Depois de criar o bucket em R2 > Create
