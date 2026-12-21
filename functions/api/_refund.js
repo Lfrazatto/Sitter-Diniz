@@ -55,7 +55,7 @@ export async function requestRefund(env, ctx, bookingCode, reason, requestedBy =
   await env.DB.prepare("INSERT INTO admin_audit (id, action, booking_code, created_at) VALUES (?1, ?2, ?3, ?4)")
     .bind(crypto.randomUUID(), `refund_requested_${requestedBy}`, bookingCode, updatedAt)
     .run();
-  if (ctx?.waitUntil) ctx.waitUntil(scheduleEmailEvent(ctx, env, bookingCode, "payment_pending"));
+  if (ctx?.waitUntil) ctx.waitUntil(scheduleEmailEvent(ctx, env, bookingCode, "refund_requested"));
 
   return { status: "manual_required", message, transactionId: row.id };
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { queueRefundReminders } from "../functions/api/_email.js";
+import { processEmailEvent, queueRefundReminders } from "../functions/api/_email.js";
 
 /** Adaptador mínimo D1 -> node:sqlite, igual ao usado nos testes de fluxo. */
 function d1Adapter(db) {
@@ -100,5 +100,34 @@ test("reembolso concluído antes do prazo não gera lembrete", async () => {
     assert.equal(resend.calls.length, 0);
   } finally {
     resend.restore();
+  }
+});
+
+test("lembrete enfileirado não é enviado se o estorno foi concluído antes do processamento", async () => {
+  const env = freshEnv();
+  addRefund(env, "DS-EEE555", 30);
+  env.db.prepare("UPDATE payment_transactions SET refund_status = 'refunded', status = 'refunded' WHERE booking_code = 'DS-EEE555'").run();
+  env.db.prepare("UPDATE bookings SET payment_status = 'refunded' WHERE code = 'DS-EEE555'").run();
+  const eventId = "evt_refund_stale_123";
+  const createdAt = new Date().toISOString();
+  env.db.prepare("INSERT INTO notification_events (id, booking_code, event_type, channel, status, created_at, updated_at) VALUES (?, 'DS-EEE555', 'refund_reminder_24h', 'email', 'pending', ?, ?)").run(eventId, createdAt, createdAt);
+  const sendingId = "evt_refund_stale_sending_123";
+  const oldAttempt = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+  env.db.prepare("INSERT INTO notification_events (id, booking_code, event_type, channel, status, attempts, last_attempt_at, created_at, updated_at) VALUES (?, 'DS-EEE555', 'refund_reminder_72h', 'email', 'sending', 1, ?, ?, ?)").run(sendingId, oldAttempt, oldAttempt, oldAttempt);
+  const resend = mockResend();
+  try {
+    await processEmailEvent(env, eventId);
+    await processEmailEvent(env, sendingId);
+    assert.equal(resend.calls.length, 0);
+    const event = env.db.prepare("SELECT status, attempts, last_error FROM notification_events WHERE id = ? LIMIT 1").get(eventId);
+    assert.equal(event.status, "skipped");
+    assert.equal(event.attempts, 0);
+    assert.match(event.last_error, /Estorno concluído/);
+    const sending = env.db.prepare("SELECT status, attempts FROM notification_events WHERE id = ? LIMIT 1").get(sendingId);
+    assert.equal(sending.status, "skipped");
+    assert.equal(sending.attempts, 0);
+  } finally {
+    resend.restore();
+    env.db.close();
   }
 });

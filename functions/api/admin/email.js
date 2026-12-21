@@ -1,5 +1,6 @@
 import { error, isAdmin, json, now, readJson, savePrivateSetting } from "../_lib.js";
 import { EMAIL_EVENTS, ensureEmailSchema, notificationRecipient, processEmailEvent, publicEmailConfig, queueRefundReminders, resendConfig, retryPendingEmails, sendTestEmail, testResendConnection } from "../_email.js";
+import { GMAIL_RECIPIENT, clearGmailRelayConfig, gmailRelayStatus, saveGmailRelayConfig, sendGmailTest } from "../_gmail.js";
 
 function eventDefaults() { return Object.fromEntries(EMAIL_EVENTS.map((event) => [event, true])); }
 
@@ -33,7 +34,8 @@ export async function onRequestGet({ request, env, ctx }) {
   const global = await env.DB.prepare("SELECT value FROM notification_settings WHERE key = 'email_enabled' LIMIT 1").first();
   const publicConfig = publicEmailConfig(env);
   const recipient = await notificationRecipient(env);
-  const config = { ...publicConfig, to: recipient, configured: Boolean(publicConfig.apiKey && publicConfig.from && recipient), enabled: global?.value !== "false" && publicConfig.enabled };
+  const gmail = await gmailRelayStatus(env);
+  const config = { ...publicConfig, to: gmail.configured ? GMAIL_RECIPIENT : recipient, gmailRelayConfigured: gmail.configured, gmailRecipient: GMAIL_RECIPIENT, resendConfigured: Boolean(publicConfig.apiKey && publicConfig.from && recipient), configured: gmail.configured || Boolean(publicConfig.apiKey && publicConfig.from && recipient), enabled: global?.value !== "false" && publicConfig.enabled };
   return json({ config, events: await settings(env), stats: { total: Number(stats?.total || 0), pending: Number(stats?.pending || 0), failed: Number(stats?.failed || 0), lastUpdated: stats?.last_updated || null }, history: result.results || [] });
 }
 
@@ -43,6 +45,22 @@ export async function onRequestPut({ request, env }) {
   if (!env.DB) return error("Banco não configurado.", 503);
   const body = await readJson(request);
   const event = String(body?.event || "");
+  if (event === "gmail_relay") {
+    try {
+      await saveGmailRelayConfig(env, body?.url, body?.secret);
+      return json({ event, configured: true, recipient: GMAIL_RECIPIENT });
+    } catch (cause) {
+      return error(cause instanceof Error ? cause.message : "Configuração da ponte Gmail inválida.");
+    }
+  }
+  if (event === "gmail_relay_clear") {
+    try {
+      await clearGmailRelayConfig(env);
+      return json({ event, configured: false });
+    } catch {
+      return error("Não foi possível limpar a configuração da ponte Gmail.", 500);
+    }
+  }
   if (event === "recipient") {
     const recipient = String(body?.email || "").trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) return error("Informe um e-mail administrativo válido.");
@@ -62,6 +80,10 @@ export async function onRequestPost({ request, env }) {
   const body = await readJson(request);
   const action = String(body?.action || "connection");
   const config = resendConfig(env);
+  if (action === "gmail_test") {
+    try { const data = await sendGmailTest(env); return json({ ok: true, id: data?.id || null, message: "E-mail de teste enviado pela ponte Gmail." }); }
+    catch (cause) { return json({ ok: false, error: cause instanceof Error ? cause.message : "Falha no teste pelo Gmail." }, 502); }
+  }
   if (action === "connection") {
     if (!config.apiKey) return json({ ok: false, error: "Configure RESEND_API_KEY nos secrets do backend." }, 503);
     try { await testResendConnection(env); return json({ ok: true, message: "A API do Resend respondeu com sucesso." }); } catch (cause) { return json({ ok: false, httpStatus: cause?.httpStatus || null, error: cause instanceof Error ? cause.message : "Falha na conexão com o Resend" }, 502); }
@@ -72,10 +94,15 @@ export async function onRequestPost({ request, env }) {
   if (action === "retry") {
     const id = String(body?.id || "");
     if (!id) return error("Informe o ID do evento para tentar novamente.");
-    const row = await env.DB.prepare("SELECT id FROM notification_events WHERE id = ?1 AND channel = 'email' AND status = 'failed' AND attempts < 5 LIMIT 1").bind(id).first();
+    const row = await env.DB.prepare("SELECT id FROM notification_events WHERE id = ?1 AND channel = 'email' AND status = 'failed' LIMIT 1").bind(id).first();
     if (!row) return error("E-mail com falha não encontrado.", 404);
+    const reset = await env.DB.prepare("UPDATE notification_events SET status = 'pending', attempts = CASE WHEN attempts >= 5 THEN 0 ELSE attempts END, last_error = NULL, updated_at = ?1 WHERE id = ?2 AND channel = 'email' AND status = 'failed'").bind(now(), id).run();
+    if (Number(reset?.meta?.changes || 0) !== 1) return error("Este e-mail já está sendo processado. Atualize o histórico.", 409);
     await processEmailEvent(env, id);
-    return json({ ok: true, id });
+    const result = await env.DB.prepare("SELECT status, last_error FROM notification_events WHERE id = ?1 LIMIT 1").bind(id).first();
+    if (result?.status === "accepted" || result?.status === "delivered") return json({ ok: true, id, status: result.status });
+    if (result?.status === "failed") return error(result.last_error || "O provedor não aceitou a notificação; tente novamente mais tarde.", 502);
+    return error("O envio não foi iniciado. Confira se as notificações e este evento estão ativados e se o provedor está configurado.", 409);
   }
   return error("Ação de e-mail inválida.");
 }

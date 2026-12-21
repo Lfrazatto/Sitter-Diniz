@@ -1,4 +1,5 @@
 import { now, privateSetting } from "./_lib.js";
+import { GMAIL_RECIPIENT, getGmailRelayConfig, sendGmailRelay } from "./_gmail.js";
 
 const EVENT_LABELS = {
   new_booking: "Novo agendamento",
@@ -8,6 +9,7 @@ const EVENT_LABELS = {
   payment_confirmed: "Pagamento confirmado",
   payment_pending: "Pagamento pendente",
   payment_failed: "Falha no pagamento",
+  refund_requested: "Reembolso solicitado — estorno pendente",
   payment_refunded: "Pagamento reembolsado",
   refund_reminder_24h: "Lembrete: reembolso pendente há 24 horas",
   refund_reminder_72h: "Lembrete: reembolso pendente há 72 horas",
@@ -128,7 +130,7 @@ function addressLines(row) {
 }
 
 function subjectFor(event, row) {
-  const prefix = { new_booking: "NOVO AGENDAMENTO", booking_confirmed: "AGENDAMENTO CONFIRMADO", booking_cancelled: "AGENDAMENTO CANCELADO", booking_changed: "AGENDAMENTO ALTERADO", payment_confirmed: "PAGAMENTO CONFIRMADO", payment_pending: "PAGAMENTO PENDENTE", payment_failed: "FALHA NO PAGAMENTO", payment_refunded: "PAGAMENTO REEMBOLSADO" }[event] || "NOTIFICAÇÃO";
+  const prefix = { new_booking: "NOVO AGENDAMENTO", booking_confirmed: "AGENDAMENTO CONFIRMADO", booking_cancelled: "AGENDAMENTO CANCELADO", booking_changed: "AGENDAMENTO ALTERADO", payment_confirmed: "PAGAMENTO CONFIRMADO", payment_pending: "PAGAMENTO PENDENTE", payment_failed: "FALHA NO PAGAMENTO", refund_requested: "REEMBOLSO SOLICITADO", payment_refunded: "PAGAMENTO REEMBOLSADO" }[event] || "NOTIFICAÇÃO";
   if (event.startsWith("refund_reminder")) {
     const hours = event.endsWith("72h") ? "72 horas" : "24 horas";
     return `[REEMBOLSO PENDENTE há ${hours}] ${row.code} — ${money(row.total_cents)}`;
@@ -170,9 +172,10 @@ export function buildEmail(event, row, env) {
   const label = EVENT_LABELS[event] || event;
   const cancellation = event === "booking_cancelled" ? `<div style="margin-top:16px;padding:12px;background:#fff1f0;border-radius:8px"><b>Motivo do cancelamento</b><br>${escapeHtml(row.cancellation_reason || "Não informado")}</div>` : "";
   const reminderHours = event === "refund_reminder_72h" ? "72 horas" : event === "refund_reminder_24h" ? "24 horas" : "";
+  const refundRequested = event === "refund_requested" ? `<div style="margin-top:16px;padding:12px;background:#fff1f0;border-radius:8px"><b>Estorno solicitado — ação manual necessária</b><br>O pedido de reembolso foi registrado. Faça o estorno no App ou na Conta Web da InfinitePay e depois clique em <b>Concluir reembolso</b> no painel Financeiro. A cliente ${escapeHtml(row.customer_name)} aguarda a devolução de ${money(row.total_cents)}.</div>` : "";
   const reminder = reminderHours ? `<div style="margin-top:16px;padding:12px;background:#fff1f0;border-radius:8px"><b>Reembolso pendente há mais de ${reminderHours}</b><br>O estorno ainda não foi concluído. Abra o App ou a Conta Web da InfinitePay, estorne a venda de ${money(row.total_cents)} e depois clique em <b>Concluir reembolso</b> no painel Financeiro. A cliente ${escapeHtml(row.customer_name)} aguarda a devolução.</div>` : "";
   const paymentMessage = event === "payment_failed" ? `<div style="margin-top:16px;padding:12px;background:#fff1f0;border-radius:8px"><b>Falha retornada pelo provedor</b><br>${escapeHtml(row.last_error || "Verifique o histórico do pagamento")}</div>` : "";
-  const html = `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#fffaf7;font-family:Arial,sans-serif;color:#392b2d"><div style="max-width:680px;margin:0 auto;padding:28px 18px"><div style="background:#7b334b;color:#fff;padding:22px 24px;border-radius:14px 14px 0 0"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.8">Diniz Sitter</div><h1 style="font-size:24px;margin:10px 0 0">${label}</h1></div><div style="background:#fff;border:1px solid #ead8d4;border-top:0;padding:24px;border-radius:0 0 14px 14px"><h2 style="font-size:16px;color:#7b334b;margin:0 0 12px">Dados do cliente</h2><table style="width:100%;border-collapse:collapse;font-size:14px"><tr><td style="padding:5px 0;color:#866f70;width:145px">Nome</td><td style="padding:5px 0">${escapeHtml(row.customer_name)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Telefone</td><td style="padding:5px 0">${escapeHtml(row.phone)}</td></tr></table><h2 style="font-size:16px;color:#7b334b;margin:24px 0 12px">Pet e serviço</h2><table style="width:100%;border-collapse:collapse;font-size:14px"><tr><td style="padding:5px 0;color:#866f70;width:145px">Pet</td><td style="padding:5px 0">${escapeHtml(row.pet_name)} · ${escapeHtml(row.pet_type)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Serviço</td><td style="padding:5px 0">${escapeHtml(row.service_label)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Data e horário</td><td style="padding:5px 0">${date(row.appointment_date)} · ${escapeHtml(times(row))}</td></tr><tr><td style="padding:5px 0;color:#866f70">Valor</td><td style="padding:5px 0">${money(row.total_cents)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Pagamento</td><td style="padding:5px 0">${escapeHtml(row.payment_status || "pending")}</td></tr><tr><td style="padding:5px 0;color:#866f70">Agendamento</td><td style="padding:5px 0">${escapeHtml(row.status)}</td></tr></table><h2 style="font-size:16px;color:#7b334b;margin:24px 0 12px">Endereço do atendimento</h2><table style="width:100%;border-collapse:collapse;font-size:14px">${addressLines(row)}</table>${reminder}${cancellation}${paymentMessage}<div style="margin-top:24px;padding-top:16px;border-top:1px solid #ead8d4;font-size:13px;color:#866f70"><b style="color:#392b2d">Código:</b> ${escapeHtml(row.code)}<br><b style="color:#392b2d">Solicitado em:</b> ${escapeHtml(row.created_at)}</div></div></div></body></html>`;
+  const html = `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#fffaf7;font-family:Arial,sans-serif;color:#392b2d"><div style="max-width:680px;margin:0 auto;padding:28px 18px"><div style="background:#7b334b;color:#fff;padding:22px 24px;border-radius:14px 14px 0 0"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.8">Diniz Sitter</div><h1 style="font-size:24px;margin:10px 0 0">${label}</h1></div><div style="background:#fff;border:1px solid #ead8d4;border-top:0;padding:24px;border-radius:0 0 14px 14px"><h2 style="font-size:16px;color:#7b334b;margin:0 0 12px">Dados do cliente</h2><table style="width:100%;border-collapse:collapse;font-size:14px"><tr><td style="padding:5px 0;color:#866f70;width:145px">Nome</td><td style="padding:5px 0">${escapeHtml(row.customer_name)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Telefone</td><td style="padding:5px 0">${escapeHtml(row.phone)}</td></tr></table><h2 style="font-size:16px;color:#7b334b;margin:24px 0 12px">Pet e serviço</h2><table style="width:100%;border-collapse:collapse;font-size:14px"><tr><td style="padding:5px 0;color:#866f70;width:145px">Pet</td><td style="padding:5px 0">${escapeHtml(row.pet_name)} · ${escapeHtml(row.pet_type)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Serviço</td><td style="padding:5px 0">${escapeHtml(row.service_label)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Data e horário</td><td style="padding:5px 0">${date(row.appointment_date)} · ${escapeHtml(times(row))}</td></tr><tr><td style="padding:5px 0;color:#866f70">Valor</td><td style="padding:5px 0">${money(row.total_cents)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Pagamento</td><td style="padding:5px 0">${escapeHtml(row.payment_status || "pending")}</td></tr><tr><td style="padding:5px 0;color:#866f70">Agendamento</td><td style="padding:5px 0">${escapeHtml(row.status)}</td></tr></table><h2 style="font-size:16px;color:#7b334b;margin:24px 0 12px">Endereço do atendimento</h2><table style="width:100%;border-collapse:collapse;font-size:14px">${addressLines(row)}</table>${refundRequested}${reminder}${cancellation}${paymentMessage}<div style="margin-top:24px;padding-top:16px;border-top:1px solid #ead8d4;font-size:13px;color:#866f70"><b style="color:#392b2d">Código:</b> ${escapeHtml(row.code)}<br><b style="color:#392b2d">Solicitado em:</b> ${escapeHtml(row.created_at)}</div></div></div></body></html>`;
   return { subject: subjectFor(event, row), html };
 }
 
@@ -199,11 +202,27 @@ export async function sendTestEmail(env) {
   return resendRequest(env, "/emails", { method: "POST", headers: { "Idempotency-Key": `diniz-test-${Date.now()}` }, body: JSON.stringify({ from: config.from, to: [to], subject: "[TESTE] Pet Sitter — integração Resend", html: "<p>Teste explícito da integração de e-mail Diniz Sitter.</p>" }) });
 }
 
+async function skipRefundReminderIfComplete(env, eventId, claimedAt = null) {
+  const transaction = await env.DB.prepare("SELECT p.refund_status FROM payment_transactions p JOIN notification_events e ON e.booking_code = p.booking_code WHERE e.id = ?1 ORDER BY p.created_at DESC LIMIT 1").bind(eventId).first();
+  if (transaction?.refund_status === "refund_pending") return false;
+  const updatedAt = now();
+  if (claimedAt) {
+    await env.DB.prepare("UPDATE notification_events SET status = 'skipped', attempts = MAX(attempts - 1, 0), last_error = 'Estorno concluído antes do lembrete; aviso ignorado.', updated_at = ?1 WHERE id = ?2 AND status = 'sending' AND last_attempt_at = ?3").bind(updatedAt, eventId, claimedAt).run();
+  } else {
+    const staleSending = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    await env.DB.prepare("UPDATE notification_events SET status = 'skipped', attempts = CASE WHEN status = 'sending' THEN MAX(attempts - 1, 0) ELSE attempts END, last_error = 'Estorno concluído antes do lembrete; aviso ignorado.', updated_at = ?1 WHERE id = ?2 AND (status IN ('pending','failed') OR (status = 'sending' AND COALESCE(last_attempt_at, updated_at) <= ?3))").bind(updatedAt, eventId, staleSending).run();
+  }
+  return true;
+}
+
 export async function processEmailEvent(env, eventId) {
   if (!env.DB) return;
   await ensureEmailSchema(env);
   const event = await env.DB.prepare("SELECT * FROM notification_events WHERE id = ?1 LIMIT 1").bind(eventId).first();
-  if (!event || event.channel !== "email" || ["accepted", "delivered"].includes(event.status) || Number(event.attempts || 0) >= 5) return;
+  if (!event || event.channel !== "email" || ["accepted", "delivered"].includes(event.status)) return;
+  const isRefundReminder = ["refund_reminder_24h", "refund_reminder_72h"].includes(event.event_type);
+  if (isRefundReminder && await skipRefundReminderIfComplete(env, eventId)) return;
+  if (Number(event.attempts || 0) >= 5) return;
   const preference = await env.DB.prepare("SELECT value FROM notification_settings WHERE key = ?1 LIMIT 1").bind(`event_${event.event_type}`).first();
   if (preference?.value === "false") return;
   const config = resendConfig(env);
@@ -211,20 +230,39 @@ export async function processEmailEvent(env, eventId) {
   const isTutor = TUTOR_EVENTS.includes(event.event_type);
   const row = await env.DB.prepare("SELECT * FROM bookings WHERE code = ?1 LIMIT 1").bind(event.booking_code).first();
   if (!row) return;
-  const recipient = isTutor ? String(row.email || "").trim().toLowerCase() : await notificationRecipient(env);
-  if (!config.enabled || globalSetting?.value === "false" || !config.apiKey || !config.from || !recipient) return;
+  const gmailRelay = isTutor ? null : await getGmailRelayConfig(env);
+  const recipient = isTutor ? String(row.email || "").trim().toLowerCase() : gmailRelay ? GMAIL_RECIPIENT : await notificationRecipient(env);
+  const resendReady = Boolean(config.apiKey && config.from);
+  if (!config.enabled || globalSetting?.value === "false" || !recipient || (isTutor && !resendReady) || (!isTutor && !gmailRelay && !resendReady)) return;
   // Eventos de pré-reserva precisam sair antes do pagamento; confirmação e reembolso exigem estado pago.
   const alwaysAllowed = ["new_booking", "payment_pending", "payment_failed", "booking_cancelled", "tutor_booking_received", "tutor_booking_cancelled"].includes(event.event_type);
-  const requiresPaid = ["booking_confirmed", "payment_confirmed", "payment_refunded", "tutor_booking_confirmed"].includes(event.event_type);
+  const requiresPaid = ["booking_confirmed", "payment_confirmed", "refund_requested", "payment_refunded", "tutor_booking_confirmed"].includes(event.event_type);
   if (!alwaysAllowed && requiresPaid && row.payment_status !== "paid" && !["refunded", "refund_pending"].includes(row.payment_status)) return;
   const built = buildEmail(event.event_type, row, env);
   const attemptedAt = now();
-  await env.DB.prepare("UPDATE notification_events SET status = 'sending', attempts = attempts + 1, last_attempt_at = ?1, updated_at = ?1, subject = ?2, recipient = ?3 WHERE id = ?4").bind(attemptedAt, built.subject, recipient, eventId).run();
+  const retryFailedBefore = new Date(Date.now() - 60000).toISOString();
+  const staleSendingBefore = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  const claim = await env.DB.prepare(
+    `UPDATE notification_events SET status = 'sending', attempts = attempts + 1, last_attempt_at = ?1, updated_at = ?1, subject = ?2, recipient = ?3
+     WHERE id = ?4 AND channel = 'email' AND attempts < 5
+       AND (status = 'pending' OR (status = 'failed' AND updated_at <= ?5)
+         OR (status = 'sending' AND COALESCE(last_attempt_at, updated_at) <= ?6))
+       AND (event_type NOT IN ('refund_reminder_24h','refund_reminder_72h') OR EXISTS (
+         SELECT 1 FROM payment_transactions p WHERE p.booking_code = notification_events.booking_code AND p.refund_status = 'refund_pending'
+       ))`,
+  ).bind(attemptedAt, built.subject, recipient, eventId, retryFailedBefore, staleSendingBefore).run();
+  if (Number(claim?.meta?.changes || 0) !== 1) {
+    if (isRefundReminder) await skipRefundReminderIfComplete(env, eventId);
+    return;
+  }
   try {
-    const data = await resendRequest(env, "/emails", { method: "POST", headers: { "Idempotency-Key": `diniz-event-${eventId}` }, body: JSON.stringify({ from: config.from, to: [recipient], subject: built.subject, html: built.html, tags: [{ name: "booking_code", value: String(row.code) }, { name: "event_type", value: String(event.event_type) }] }) });
-    await env.DB.prepare("UPDATE notification_events SET status = 'accepted', provider_message_id = ?1, last_error = NULL, sent_at = ?2, updated_at = ?2 WHERE id = ?3").bind(data?.id || null, now(), eventId).run();
+    if (isRefundReminder && await skipRefundReminderIfComplete(env, eventId, attemptedAt)) return;
+    const data = gmailRelay
+      ? await sendGmailRelay(env, { id: eventId, eventType: event.event_type, subject: built.subject, html: built.html })
+      : await resendRequest(env, "/emails", { method: "POST", headers: { "Idempotency-Key": `diniz-event-${eventId}` }, body: JSON.stringify({ from: config.from, to: [recipient], subject: built.subject, html: built.html, tags: [{ name: "booking_code", value: String(row.code) }, { name: "event_type", value: String(event.event_type) }] }) });
+    await env.DB.prepare("UPDATE notification_events SET status = 'accepted', provider_message_id = ?1, last_error = NULL, sent_at = ?2, updated_at = ?2 WHERE id = ?3 AND status = 'sending' AND last_attempt_at = ?4").bind(data?.id || null, now(), eventId, attemptedAt).run();
   } catch (cause) {
-    await env.DB.prepare("UPDATE notification_events SET status = 'failed', last_error = ?1, updated_at = ?2 WHERE id = ?3").bind(cause instanceof Error ? cause.message : "Falha no Resend", now(), eventId).run();
+    await env.DB.prepare("UPDATE notification_events SET status = 'failed', last_error = ?1, updated_at = ?2 WHERE id = ?3 AND status = 'sending' AND last_attempt_at = ?4").bind(cause instanceof Error ? cause.message : "Falha no envio de e-mail", now(), eventId, attemptedAt).run();
   }
 }
 
@@ -238,9 +276,17 @@ export async function retryPendingEmails(env, limit = 5) {
   try {
     await ensureEmailSchema(env);
     const stale = new Date(Date.now() - 60000).toISOString();
+    const staleSending = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    await env.DB.prepare(
+      `UPDATE notification_events SET status = 'failed', last_error = COALESCE(last_error, 'Envio interrompido após o limite de tentativas.'), updated_at = ?1
+       WHERE channel = 'email' AND status = 'sending' AND attempts >= 5 AND COALESCE(last_attempt_at, updated_at) <= ?2`,
+    ).bind(now(), staleSending).run();
     const rows = await env.DB.prepare(
-      "SELECT id FROM notification_events WHERE channel = 'email' AND status IN ('pending','failed') AND attempts < 5 AND updated_at <= ?1 ORDER BY created_at ASC LIMIT ?2",
-    ).bind(stale, limit).all();
+      `SELECT id FROM notification_events WHERE channel = 'email' AND attempts < 5
+        AND ((status IN ('pending','failed') AND updated_at <= ?1)
+          OR (status = 'sending' AND COALESCE(last_attempt_at, updated_at) <= ?2))
+       ORDER BY created_at ASC LIMIT ?3`,
+    ).bind(stale, staleSending, limit).all();
     for (const row of rows.results || []) await processEmailEvent(env, row.id);
     return (rows.results || []).length;
   } catch {

@@ -34,9 +34,30 @@ jobs:
         run: pnpm exec vite build
       - name: Varredura de segredos no código
         run: |
-          if grep -rInE "(sk_live_|sk_test_|inchk_[A-Za-z0-9]{20,}|re_[A-Za-z0-9]{20,}|ASAAS_API_KEY=[^$])" \
-            --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=.git .; then
-            echo "Possível segredo encontrado no código. Remova antes de publicar."
-            exit 1
-          fi
-          echo "Nenhum segredo aparente no código."
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          patterns = [
+              re.compile("sk" + "_live_"),
+              re.compile("sk" + "_test_"),
+              re.compile("inchk" + r"_[A-Za-z0-9]{20,}"),
+              re.compile("re" + r"_[A-Za-z0-9]{20,}"),
+              re.compile("ASAAS" + r"_API_KEY=[^$]"),
+          ]
+          excluded = {".git", "node_modules", "dist"}
+          matches = []
+          for path in Path(".").rglob("*"):
+              if not path.is_file() or any(part in excluded for part in path.parts):
+                  continue
+              try:
+                  lines = path.read_text(encoding="utf-8").splitlines()
+              except (UnicodeDecodeError, OSError):
+                  continue
+              for number, line in enumerate(lines, 1):
+                  if any(pattern.search(line) for pattern in patterns):
+                      matches.append(f"{path}:{number}:{line.strip()[:240]}")
+          if matches:
+              print("\n".join(matches))
+              raise SystemExit("Possível segredo encontrado no código. Remova antes de publicar.")
+          print("Nenhum segredo aparente no código.")
+          PY
