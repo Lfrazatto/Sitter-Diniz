@@ -1,18 +1,15 @@
 import { Instagram, MessageCircle, PawPrint } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { isConsentPanelOpen, resetConsent, subscribeConsentPanel } from "@/lib/analytics";
+import { catalogForPrices } from "@/lib/catalog";
+import { useServicePrices } from "@/lib/prices";
 import { serviceSlug } from "@/lib/serviceSlugs";
+import { servicesContent } from "@/lib/servicesContent";
 import { useSiteContent } from "@/lib/siteContent";
-
-const footerServices: Array<[string, string]> = [
-  ["viagem", "Visita domiciliar"],
-  ["higiene", "Higiene e limpeza"],
-  ["passeios", "Passeios e atividades"],
-  ["especiais", "Cuidados especiais"],
-];
 
 export default function SiteFooter() {
   const content = useSiteContent();
+  const services = catalogForPrices(useServicePrices()).slice(0, 4);
   const consentOpen = useSyncExternalStore(subscribeConsentPanel, isConsentPanelOpen, () => false);
   return <footer className="ds-footer">
     <div className="ds-wrap">
@@ -39,7 +36,10 @@ export default function SiteFooter() {
         <div>
           <h3>Serviços</h3>
           <ul>
-            {footerServices.map(([id, title]) => <li key={id}><a href={`/servicos/${serviceSlug(id)}`}>{title}</a></li>)}
+            {services.map(service => {
+              const slug = servicesContent.find(item => item.id === service.id)?.slug || serviceSlug(service.id);
+              return <li key={service.id}><a href={slug ? `/servicos/${slug}` : `/?service=${service.id}#agendamento`}>{service.title}</a></li>;
+            })}
             <li><a href="/servicos">Ver todos os serviços</a></li>
           </ul>
         </div>

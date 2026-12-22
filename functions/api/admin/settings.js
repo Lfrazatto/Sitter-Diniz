@@ -1,4 +1,4 @@
-import { SERVICE_CATALOG, configuredServices, error, isAdmin, json, now, privateSetting, readJson, savePrivateSetting, validatePixKey } from "../_lib.js";
+import { ARCHIVED_SERVICES, SERVICE_CATALOG, configuredServiceCatalog, error, isAdmin, json, now, privateSetting, readJson, savePrivateSetting, validatePixKey } from "../_lib.js";
 import { infinitepayConfig } from "../_infinitepay.js";
 
 function mask(value) {
@@ -12,7 +12,7 @@ export async function onRequestGet({ request, env }) {
   const raw = await privateSetting(env, "pix_config");
   let config = {};
   try { config = raw ? JSON.parse(raw) : {}; } catch { config = {}; }
-  const services = Object.entries(await configuredServices(env)).map(([id, service]) => ({ id, ...service }));
+  const services = await configuredServiceCatalog(env);
   const gateway = infinitepayConfig(env);
   return json({ pixConfigured: Boolean(config.key && config.confirmedAt), pixKeyMasked: mask(config.key), pixKeyType: config.keyType || "EVP", receiverName: config.receiverName || "MARIANA", city: config.city || "OSASCO", pixConfirmedAt: config.confirmedAt || null, services, gateway: { provider: "infinitepay", configured: gateway.configured, handleConfigured: gateway.handleConfigured, apiKeyConfigured: gateway.apiKeyConfigured, optionsEnabled: gateway.optionsEnabled, environment: "production", webhookConfigured: Boolean(gateway.siteUrl) } });
 }
@@ -39,18 +39,29 @@ export async function onRequestPut({ request, env }) {
     pixResult = { pixConfigured: true, pixKeyMasked: mask(key), pixKeyType: keyType, receiverName, city, pixConfirmedAt: confirmedAt };
   }
   if (hasServicesUpdate) {
-    const allowed = new Set(SERVICE_CATALOG.map((service) => service.id));
+    if (body.services.length < SERVICE_CATALOG.length || body.services.length > 30) return error("O catálogo deve manter os serviços existentes e ter no máximo 30 opções.");
+    const currentCatalog = await configuredServiceCatalog(env);
+    const currentIds = new Set(currentCatalog.map((service) => service.id));
+    const receivedIds = new Set();
     const services = body.services.map((item) => {
-      const id = String(item?.id || "");
-      const priceCents = Math.round(Number(item?.priceCents));
-      const duration = Math.round(Number(item?.duration));
-      if (!allowed.has(id) || !Number.isFinite(priceCents) || priceCents < 0 || priceCents > 1000000 || ![30, 60, 90, 120].includes(duration)) return null;
-      return { id, title: SERVICE_CATALOG.find((service) => service.id === id)?.title || id, priceCents, duration };
+      if (!item || typeof item !== "object") return null;
+      const id = String(item.id || "");
+      const base = SERVICE_CATALOG.find((service) => service.id === id);
+      const title = base ? base.title : String(item.title || "").trim();
+      const priceCents = Number(item.priceCents);
+      const duration = Number(item.duration);
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || ARCHIVED_SERVICES.has(id) || receivedIds.has(id)) return null;
+      if (!title || title.length > 80 || /[\u0000-\u001f]/.test(title) || !Number.isInteger(priceCents) || priceCents < 0 || priceCents > 1000000 || ![30, 60, 90, 120].includes(duration) || typeof item.active !== "boolean") return null;
+      receivedIds.add(id);
+      return { id, title, priceCents, duration, active: item.active };
     });
-    if (services.some((service) => !service) || services.length !== SERVICE_CATALOG.length) return error("Informe preço válido e duração de 30, 60, 90 ou 120 minutos para todos os serviços.");
+    if (services.some((service) => !service) || [...currentIds].some((id) => !receivedIds.has(id))) {
+      return error("Confira nomes, preços, duração e disponibilidade. Serviços antigos não podem ser excluídos; use Arquivar para removê-los do agendamento.");
+    }
+    if (!services.some((service) => service.active)) return error("Mantenha pelo menos um serviço ativo para permitir novos agendamentos.");
     await savePrivateSetting(env, "service_catalog", JSON.stringify(services));
     pixResult.services = services;
   }
-  if (!pixResult.services) pixResult.services = Object.entries(await configuredServices(env)).map(([id, service]) => ({ id, ...service }));
+  if (!pixResult.services) pixResult.services = await configuredServiceCatalog(env);
   return json({ saved: true, ...pixResult });
 }

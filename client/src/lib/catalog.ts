@@ -1,4 +1,4 @@
-import { Bath, Bone, Footprints, Heart, House, Sparkles, Stethoscope, Utensils, type LucideIcon } from "lucide-react";
+import { Bath, Footprints, Heart, House, PawPrint, Sparkles, Stethoscope, type LucideIcon } from "lucide-react";
 
 export type CatalogService = { id: string; title: string; category: string; icon: LucideIcon; text: string };
 
@@ -14,4 +14,18 @@ export const catalog: CatalogService[] = [
 
 export const money = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
-export type ServicePrice = { id: string; priceCents: number; duration: number };
+export type ServicePrice = { id: string; title?: string; priceCents: number; duration: number };
+
+export function catalogForPrices(prices: ServicePrice[]) {
+  return prices.map((price) => {
+    const existing = catalog.find((item) => item.id === price.id);
+    if (existing) return { ...existing, title: price.title || existing.title };
+    return {
+      id: price.id,
+      title: price.title || price.id.replaceAll("-", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
+      category: "Cuidado personalizado",
+      icon: PawPrint,
+      text: "Atendimento personalizado para o seu pet. Consulte os detalhes com a Mariana antes de agendar.",
+    };
+  });
+}

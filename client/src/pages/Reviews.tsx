@@ -5,7 +5,8 @@ import { track } from "@/lib/analytics";
 import SiteHeader from "@/components/site/SiteHeader";
 import SiteFooter from "@/components/site/SiteFooter";
 import Reveal from "@/components/site/Reveal";
-import { catalog } from "@/lib/catalog";
+import { catalogForPrices, catalog } from "@/lib/catalog";
+import { useServicePrices } from "@/lib/prices";
 import { readApiResponse } from "@/lib/booking";
 
 type Review = { id: string; name: string; petName: string; service: string; rating: number; message: string; photoUrl: string | null; createdAt: string };
@@ -230,6 +231,8 @@ export default function Reviews() {
 }
 
 function ReviewForm({ nameRef }: { nameRef?: React.RefObject<HTMLInputElement | null> }) {
+  const prices = useServicePrices();
+  const services = useMemo(() => catalogForPrices(prices), [prices]);
   const [form, setForm] = useState({ name: "", petName: "", service: catalog[0].title, rating: 5, message: "", bookingCode: "", website: "" });
   const [consentDisplay, setConsentDisplay] = useState(false);
   const [consentContact, setConsentContact] = useState(false);
@@ -243,6 +246,12 @@ function ReviewForm({ nameRef }: { nameRef?: React.RefObject<HTMLInputElement | 
   const petRef = useRef<HTMLInputElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const consentRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (services.length && !services.some(service => service.title === form.service)) {
+      setForm(current => ({ ...current, service: services[0].title }));
+    }
+  }, [services, form.service]);
 
   useEffect(() => {
     let active = true;
@@ -311,7 +320,7 @@ function ReviewForm({ nameRef }: { nameRef?: React.RefObject<HTMLInputElement | 
       if (!response.ok) throw new Error(data.error || "Não foi possível enviar o depoimento.");
       setStatus({ tone: "ok", text: `${data.message}${data.photoWarning ? ` ${data.photoWarning}` : ""}` });
       track("review_submit", { rating: form.rating });
-      setForm({ name: "", petName: "", service: catalog[0].title, rating: 5, message: "", bookingCode: "", website: "" });
+      setForm({ name: "", petName: "", service: services[0]?.title || "", rating: 5, message: "", bookingCode: "", website: "" });
       setConsentDisplay(false); setConsentContact(false); setPhoto(null); setErrors({});
       if (fileRef.current) fileRef.current.value = "";
     } catch (error) {
@@ -327,7 +336,7 @@ function ReviewForm({ nameRef }: { nameRef?: React.RefObject<HTMLInputElement | 
       <label>Nome do pet<input ref={petRef} value={form.petName} onChange={(event) => update("petName", event.target.value.slice(0, 40))} required {...fieldProps("petName", "rv-pet")} />{errorText("petName", "rv-pet")}</label>
       <label>Serviço
         <select value={form.service} onChange={(event) => setForm({ ...form, service: event.target.value })}>
-          {catalog.map((service) => <option key={service.id} value={service.title}>{service.title}</option>)}
+          {services.map((service) => <option key={service.id} value={service.title}>{service.title}</option>)}
         </select>
       </label>
       <label>Código da reserva <span className="rv-optional">(opcional)</span><input value={form.bookingCode} onChange={(event) => update("bookingCode", event.target.value.toUpperCase().slice(0, 12))} placeholder="DS-AB12" /></label>

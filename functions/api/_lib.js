@@ -18,6 +18,8 @@ export const SERVICES = {
 
 export const SERVICE_CATALOG = Object.entries(SERVICES).filter(([id]) => !ARCHIVED_SERVICES.has(id)).map(([id, service]) => ({ id, ...service }));
 
+const CUSTOM_SERVICE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
 export const HOLD_MINUTES = 30;
 export const MAX_TIMES_PER_BOOKING = 6;
 
@@ -261,25 +263,35 @@ export async function savePrivateSetting(env, key, value) {
   await env.DB.prepare("INSERT INTO private_settings (key, encrypted_value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(key) DO UPDATE SET encrypted_value = excluded.encrypted_value, updated_at = excluded.updated_at").bind(key, encrypted, now()).run();
 }
 
-export async function configuredServices(env) {
-  const active = Object.fromEntries(Object.entries(SERVICES).filter(([id]) => !ARCHIVED_SERVICES.has(id)));
-  const raw = await privateSetting(env, "service_catalog");
-  if (!raw) return active;
-  try {
-    const entries = JSON.parse(raw);
-    const result = { ...active };
-    for (const item of entries) {
-      if (!active[item.id]) continue;
-      const priceCents = Math.round(Number(item.priceCents));
-      const duration = Math.round(Number(item.duration));
-      if (priceCents >= 0 && priceCents <= 1000000 && [30, 60, 90, 120].includes(duration)) {
-        result[item.id] = { title: SERVICES[item.id].title, priceCents, duration };
-      }
-    }
-    return result;
-  } catch {
-    return SERVICES;
+export function normalizeServiceCatalog(raw) {
+  const catalog = new Map(SERVICE_CATALOG.map((service) => [service.id, { ...service, active: true }]));
+  if (!raw) return [...catalog.values()];
+  let entries;
+  try { entries = JSON.parse(raw); } catch { return [...catalog.values()]; }
+  if (!Array.isArray(entries)) return [...catalog.values()];
+
+  for (const item of entries) {
+    if (!item || typeof item !== "object") continue;
+    const id = String(item.id || "");
+    if (ARCHIVED_SERVICES.has(id) || !CUSTOM_SERVICE_ID.test(id)) continue;
+    const base = catalog.get(id);
+    const title = base ? base.title : String(item.title || "").trim();
+    const priceCents = Math.round(Number(item.priceCents));
+    const duration = Math.round(Number(item.duration));
+    if (!title || title.length > 80 || priceCents < 0 || priceCents > 1000000 || ![30, 60, 90, 120].includes(duration)) continue;
+    catalog.set(id, { id, title, priceCents, duration, active: typeof item.active === "boolean" ? item.active : true });
   }
+  return [...catalog.values()];
+}
+
+export async function configuredServiceCatalog(env) {
+  return normalizeServiceCatalog(await privateSetting(env, "service_catalog"));
+}
+
+export async function configuredServices(env) {
+  return Object.fromEntries((await configuredServiceCatalog(env))
+    .filter((service) => service.active)
+    .map(({ id, title, priceCents, duration }) => [id, { title, priceCents, duration }]));
 }
 
 /* ------------------------------------------------------------------ *

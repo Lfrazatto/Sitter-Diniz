@@ -13,6 +13,7 @@ import {
   type Address, type Booking, type Diagnosis, type Hold, type PaymentTransaction, type PetProfile, type Service,
 } from "@/lib/booking";
 import { track } from "@/lib/analytics";
+import { catalogForPrices } from "@/lib/catalog";
 
 const stepTitles = ["Escolha seus serviços", "Escolha a data e os horários", "Seus dados", "Pagamento seguro"];
 const stepShort = ["Serviços", "Data e horários", "Seus dados", "Pagamento"];
@@ -61,11 +62,26 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
     fetch("/api/settings")
       .then(response => response.ok ? response.json() : null)
       .then(data => {
-        if (data?.services) {
-          setServices(defaultServices.map(service => {
-            const updated = data.services.find((item: { id: string }) => item.id === service.id);
-            return updated ? { ...service, price: updated.priceCents / 100, duration: updated.duration } : service;
-          }));
+        if (Array.isArray(data?.services) && data.services.length) {
+          const cards = catalogForPrices(data.services);
+          const nextServices = cards.map(card => {
+            const defaults = defaultServices.find(service => service.id === card.id);
+            const price = data.services.find((item: { id: string }) => item.id === card.id);
+            return {
+              id: card.id,
+              title: card.title,
+              category: card.category,
+              tag: defaults?.tag || card.category,
+              price: price.priceCents / 100,
+              duration: price.duration,
+              desc: card.text,
+            };
+          });
+          setServices(nextServices);
+          setSelected(current => {
+            const stillActive = current.filter(id => nextServices.some(service => service.id === id));
+            return stillActive.length ? stillActive : [nextServices[0].id];
+          });
         }
       })
       .catch(() => undefined);
@@ -75,24 +91,24 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
 
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("service");
-    if (requested && defaultServices.some(service => service.id === requested)) {
+    if (requested && services.some(service => service.id === requested)) {
       setSelected([requested]);
       window.setTimeout(() => document.getElementById("agendamento")?.scrollIntoView({ behavior: "smooth" }), 120);
     }
-  }, []);
+  }, [services]);
 
   // Cartões de serviço do site: seleciona o serviço sem recarregar a página.
   useEffect(() => {
     const onSelect = (event: Event) => {
       const id = (event as CustomEvent<string>).detail;
-      if (!id || !defaultServices.some(service => service.id === id)) return;
+      if (!id || !services.some(service => service.id === id)) return;
       setSelected([id]);
       setStep(1);
       document.getElementById("agendamento")?.scrollIntoView({ behavior: "smooth" });
     };
     window.addEventListener("ds:select-service", onSelect);
     return () => window.removeEventListener("ds:select-service", onSelect);
-  }, []);
+  }, [services]);
 
   // ViaCEP: preenche endereço a partir do CEP digitado.
   useEffect(() => {

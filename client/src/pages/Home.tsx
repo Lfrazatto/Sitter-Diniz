@@ -10,9 +10,10 @@ import SiteHeader from "@/components/site/SiteHeader";
 import SiteFooter from "@/components/site/SiteFooter";
 import Reveal from "@/components/site/Reveal";
 import CountUp from "@/components/site/CountUp";
-import { catalog, money } from "@/lib/catalog";
+import { catalogForPrices, money } from "@/lib/catalog";
 import { useServicePrices } from "@/lib/prices";
 import { serviceSlug } from "@/lib/serviceSlugs";
+import { servicesContent } from "@/lib/servicesContent";
 
 // O wizard é o maior componente da home: só baixa quando a pessoa chega perto dele.
 const BookingWizard = lazy(() => import("@/components/booking/BookingWizard"));
@@ -81,6 +82,11 @@ export default function Home() {
     },
   });
   const prices = useServicePrices();
+  const activeCatalog = catalogForPrices(prices);
+  const featuredServices = [
+    ...featured.map((id) => activeCatalog.find((item) => item.id === id)).filter((item): item is (typeof activeCatalog)[number] => item !== undefined),
+    ...activeCatalog.filter((item) => !featured.includes(item.id)),
+  ].slice(0, 4);
   const [schedule, setSchedule] = useState({ weekdaySlots: 19, saturdaySlots: 11, weekdayClose: "20:00" });
   useEffect(() => {
     fetch("/api/settings").then(r => r.ok ? r.json() : null).then(data => {
@@ -134,7 +140,7 @@ export default function Home() {
 
       <section className="ds-metrics" aria-label="Números do atendimento">
         <div className="ds-wrap ds-metrics-grid">
-          <div><strong><CountUp value={catalog.length} /></strong><span>serviços para escolher</span></div>
+          <div><strong><CountUp value={activeCatalog.length} /></strong><span>serviços para escolher</span></div>
           <div><strong><CountUp value={10} /></strong><span>tipos de pets atendidos</span></div>
           <div><strong><CountUp value={schedule.weekdaySlots} /></strong><span>horários seg–sex, 8h às {schedule.weekdayClose.replace(":00", "h")}</span></div>
           <div><strong>8h–15h</strong><span>sábado, com último início às 15h</span></div>
@@ -153,17 +159,17 @@ export default function Home() {
             </div>
           </Reveal>
           <div className="ds-service-grid">
-            {featured.map((id, index) => {
-              const service = catalog.find((item) => item.id === id) || catalog[0];
+            {featuredServices.map((service, index) => {
               const current = servicePrice(service.id);
               const Icon = service.icon;
+              const detailSlug = servicesContent.find((entry) => entry.id === service.id)?.slug || serviceSlug(service.id);
               return <Reveal key={service.id} delay={index * 60}>
                 <article className="ds-service-card">
                   <div className="ds-service-top">
                     <span className="ds-service-icon"><Icon size={21} aria-hidden="true" /></span>
                     <span className="ds-service-tag">{service.category}</span>
                   </div>
-                  <h3><Link href={`/servicos/${serviceSlug(service.id)}`}>{service.title}</Link></h3>
+                  <h3>{detailSlug ? <Link href={`/servicos/${detailSlug}`}>{service.title}</Link> : service.title}</h3>
                   <p>{service.text}</p>
                   <div className="ds-service-meta">
                     <b>{current ? money(current.priceCents) : "Consulte"}</b>

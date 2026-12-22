@@ -6,12 +6,12 @@ import SundayCleanup from "./admin/SundayCleanup";
 import ReviewsAdmin from "./admin/ReviewsAdmin";
 import SiteContentAdmin from "./admin/SiteContentAdmin";
 import EmailNotificationsPanel from "./admin/EmailNotifications";
+import ServicesAdminPanel from "./admin/ServicesAdminPanel";
 
 type Address = { cep: string; state: string; city: string; neighborhood: string; street: string; number: string; complement?: string; reference?: string };
 type Booking = { code: string; customerName: string; phone: string; email?: string | null; petName: string; petType: string; address?: Address | null; serviceLabel: string; appointmentDate: string; appointmentTime: string; appointmentTimes?: string[]; totalCents: number; paymentCents?: number; status: string; paymentStatus: string; completedAt?: string | null; petProfile?: Record<string, string> | null };
 type Gateway = { provider?: string; configured: boolean; handleConfigured?: boolean; apiKeyConfigured?: boolean; optionsEnabled?: boolean; environment?: string; webhookConfigured?: boolean; baseUrl?: string; siteUrl?: string; webhookUrl?: string };
 type PixSettings = { pixConfigured: boolean; pixKeyMasked: string; pixKeyType: string; receiverName: string; city: string; pixConfirmedAt?: string | null; gateway?: Gateway };
-type Service = { id: string; title: string; priceCents: number; duration: number };
 type Transaction = { id: string; bookingCode: string; customerName: string; serviceLabel: string; appointmentDate: string; provider: string; method: string; installments: number; amountCents: number; status: string; orderNsu?: string; transactionNsu?: string | null; captureMethod?: string | null; confirmationMode?: string | null; refundStatus?: string | null; refundRequestedAt?: string | null; refundedAt?: string | null; createdAt: string; updatedAt?: string };
 type Check = { id: string; label: string; ok: boolean; detail: string };
 type Diagnosis = { title?: string; message?: string; action?: string; code?: string; status?: number } | null;
@@ -51,7 +51,6 @@ export default function Admin() {
   const [menu, setMenu] = useState(false);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [pix, setPix] = useState<PixSettings>({ pixConfigured: false, pixKeyMasked: "", pixKeyType: "EVP", receiverName: "MARIANA", city: "OSASCO" });
-  const [services, setServices] = useState<Service[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [paymentStats, setPaymentStats] = useState<PaymentStats | null>(null);
   const [notice, setNotice] = useState("");
@@ -78,7 +77,7 @@ export default function Admin() {
     if (sessionData.authenticated) {
       const [bookingResponse, pixResponse, paymentResponse, overviewResponse, clientsResponse, emailResponse] = await Promise.all([fetch("/api/admin/bookings"), fetch("/api/admin/settings"), fetch("/api/admin/payments"), fetch("/api/admin/overview"), fetch("/api/admin/clients"), fetch("/api/admin/email")]);
       if (bookingResponse.ok) setBookings((await bookingResponse.json()).bookings || []);
-      if (pixResponse.ok) { const settings = await pixResponse.json(); setPix(settings); setServices(settings.services || []); }
+      if (pixResponse.ok) setPix(await pixResponse.json());
       if (paymentResponse.ok) { const paymentData = await paymentResponse.json(); setTransactions(paymentData.transactions || []); setPaymentStats(paymentData.stats || null); }
       if (overviewResponse.ok) setOverview(await overviewResponse.json());
       if (clientsResponse.ok) setClients((await clientsResponse.json()).clients || []);
@@ -102,13 +101,6 @@ export default function Admin() {
     if (!response.ok) return setNotice(data.error || "Não foi possível atualizar a reserva.");
     if (action === "delete") { setBookings(current => current.filter(item => item.code !== code)); setNotice("Agendamento apagado permanentemente."); }
     else { setBookings(current => current.map(item => item.code === code ? data.booking : item)); setNotice(action === "cancel" ? (data.message || "Agendamento cancelado.") : action === "mark_completed" ? (data.message || "Atendimento concluído.") : (data.message || "Pagamento confirmado manualmente e registrado na auditoria.")); }
-  }
-  async function saveServices(event: React.FormEvent) {
-    event.preventDefault();
-    const response = await fetch("/api/admin/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ services }) });
-    const data = await response.json();
-    if (!response.ok) return setNotice(data.error || "Não foi possível salvar os valores.");
-    setServices(data.services || services); setNotice("Valores dos serviços salvos com sucesso.");
   }
   async function testGateway() {
     setGatewayTest({ status: "testing", message: "Conferindo a configuração da InfinitePay..." });
@@ -250,7 +242,7 @@ export default function Admin() {
       <div className="panel payment-list"><h3>Histórico de transações</h3>{transactions.length === 0 && <p className="empty-state">Nenhuma cobrança registrada ainda.</p>}{transactions.map(item => <div className="payment-row" key={item.id}><div><b>{item.bookingCode} · {item.customerName}</b><span>{item.serviceLabel} · {formatDate(item.appointmentDate)} · {item.method}{item.installments > 1 ? ` · ${item.installments}x` : ""} · {item.provider}</span><span>{item.transactionNsu ? `NSU ${item.transactionNsu}` : item.orderNsu}{item.confirmationMode === "admin" ? " · confirmação administrativa" : ""}</span></div><strong>{money(item.amountCents)}</strong><span className={`status ${item.status === "approved" ? "confirmed" : "pending"}`}>{statusText(item.status)}</span><div className="booking-actions">{item.status === "approved" && item.refundStatus !== "refunded" && <button className="outline-button" onClick={() => refundAction(item.bookingCode, "refund_request")}>Solicitar reembolso</button>}{item.refundStatus === "refund_pending" && <button className="admin-primary" onClick={() => refundAction(item.bookingCode, "refund_complete")}>Concluir reembolso</button>}</div></div>)}</div>
       <div className="finance-help"><h3>Conta de recebimento</h3><p>O dinheiro cai na conta InfinitePay cadastrada pela titular. O site não armazena senha bancária, dados de cartão ou chave de API no navegador.</p><a href="https://www.infinitepay.io/checkout-documentacao" target="_blank" rel="noreferrer" className="outline-button">Abrir documentação da InfinitePay <ChevronRight size={14} /></a></div>
     </div>}
-    {tab === "servicos" && <div className="admin-panel-page"><div className="page-toolbar"><div><h2>Serviços e valores</h2><p>Altere os preços e a duração. As mudanças passam a valer no site e nas novas cobranças.</p></div><span className="secure-pill"><ShieldCheck size={15} /> persistente</span></div><form className="services-admin-card" onSubmit={saveServices}>{services.map((service) => <div className="service-admin-row" key={service.id}><div><b>{service.title}</b><small>ID: {service.id}</small></div><label>Preço (R$)<input type="number" min="0" step="0.01" value={(service.priceCents / 100).toFixed(2)} onChange={e => setServices(current => current.map(item => item.id === service.id ? { ...item, priceCents: Math.round(Number(e.target.value || 0) * 100) } : item))} /></label><label>Duração<select value={service.duration} onChange={e => setServices(current => current.map(item => item.id === service.id ? { ...item, duration: Number(e.target.value) } : item))}><option value={30}>30 min</option><option value={60}>60 min</option><option value={90}>90 min</option><option value={120}>120 min</option></select></label></div>)}<button className="admin-primary" type="submit">Salvar valores dos serviços</button></form></div>}
+    {tab === "servicos" && <ServicesAdminPanel setNotice={setNotice} />}
     {tab === "email" && <EmailNotificationsPanel email={email} adminEmail={adminEmail} setAdminEmail={setAdminEmail} emailType={emailType} setEmailType={setEmailType} emailStatus={emailStatus} setEmailStatus={setEmailStatus} emailCode={emailCode} setEmailCode={setEmailCode} emailFrom={emailFrom} setEmailFrom={setEmailFrom} emailTo={emailTo} setEmailTo={setEmailTo} onSaveAdminEmail={saveAdminEmail} onResendAction={emailAction} onToggleGlobal={toggleEmailGlobal} onToggleEvent={toggleEmailEvent} onRetry={retryEmail} onRefresh={refreshEmail} setNotice={setNotice} />}
     {tab === "pix" && <div className="admin-panel-page"><div className="page-toolbar"><div><h2>Configurações de pagamento</h2><p>Credenciais da InfinitePay ficam nos secrets do Cloudflare Pages, nunca no código ou no navegador.</p></div><span className={`secure-pill ${pix.gateway?.configured ? "gateway-ok" : "gateway-pending"}`}><ShieldCheck size={15} /> {pix.gateway?.configured ? "configurada" : "aguardando secrets"}</span></div><div className="secure-card"><div className="secure-card-icon"><LockKeyhole size={23} /></div><div><h3>Variáveis necessárias</h3><p>Cloudflare Pages → projeto do site → Settings → Variables and Secrets (Production).</p><div className="security-points"><span><ShieldCheck size={16} /> INFINITEPAY_HANDLE — InfiniteTag sem o $</span><span><ShieldCheck size={16} /> INFINITEPAY_API_KEY — opcional, habilita pagamento único e expiração do link</span><span><ShieldCheck size={16} /> PUBLIC_SITE_URL — URL pública usada no retorno e no webhook</span><span><ShieldCheck size={16} /> INFINITEPAY_DOC_NUMBER — CPF/CNPJ da conta, opcional no InfiniteTap</span></div></div></div><div className="finance-help"><h3>O que o sistema garante</h3><p>O valor é sempre recalculado no servidor a partir da reserva; links duplicados são evitados; o webhook não tem assinatura e por isso cada aviso é confirmado em /payment_check; estornos são feitos no App/Conta Web e registrados aqui como confirmação humana.</p><button className="admin-primary" type="button" onClick={() => setTab("financeiro")}>Abrir diagnóstico da InfinitePay <ChevronRight size={14} /></button></div></div>}
 

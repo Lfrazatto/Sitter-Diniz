@@ -26,10 +26,11 @@ export default function ServiceDetail() {
     path: `/servicos/${service.slug}`,
   } : { title: "Serviço não encontrado — Diniz Sitter", description: "Página não encontrada.", path: "/servicos" };
 
-  useSeo({ ...meta, noindex: !service });
+  const serviceActive = Boolean(service && price);
+  useSeo({ ...meta, noindex: !serviceActive });
 
   useEffect(() => {
-    if (!service) return;
+    if (!service || !serviceActive) return;
     track("view_item", { item_id: service.id, item_name: catalog.find((entry) => entry.id === service.id)?.title || service.id });
     const id = "service-jsonld";
     document.getElementById(id)?.remove();
@@ -71,9 +72,9 @@ export default function ServiceDetail() {
     });
     document.head.appendChild(script);
     return () => { document.getElementById(id)?.remove(); };
-  }, [service, price]);
+  }, [service, price, serviceActive]);
 
-  if (!service) return <NotFound />;
+  if (!service || !price) return <NotFound />;
 
   const item = catalog.find((entry) => entry.id === service.id);
   const Icon = item?.icon || PawPrint;

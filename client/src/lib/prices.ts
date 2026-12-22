@@ -25,7 +25,7 @@ export function useServicePrices() {
     fetch("/api/settings")
       .then(response => response.ok ? response.json() : null)
       .then(data => {
-        if (!alive || !Array.isArray(data?.services) || !data.services.length) return;
+        if (!alive || !Array.isArray(data?.services)) return;
         setPrices(data.services);
       })
       .catch(() => undefined);
