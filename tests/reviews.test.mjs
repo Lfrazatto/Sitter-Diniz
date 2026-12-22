@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { onRequestGet as listReviews, onRequestPost as createReview } from "../functions/api/reviews.js";
 import { onRequestGet as listGallery } from "../functions/api/gallery.js";
 import { onRequestGet as adminList, onRequestPatch as adminPatch } from "../functions/api/admin/reviews.js";
+import { onRequestGet as getMedia } from "../functions/api/media/[[path]].js";
 import { createAdminSession } from "../functions/api/_lib.js";
 
 function d1Adapter(db) {
@@ -65,6 +66,50 @@ test("depoimento novo fica pendente e não aparece na lista pública", async () 
   const publicList = await (await listReviews({ env })).json();
   assert.deepEqual(publicList.reviews, []);
   assert.equal(db.prepare("SELECT status FROM reviews").get().status, "pending");
+});
+
+test("foto do pet é armazenada no R2 e só fica pública após aprovação", async () => {
+  const storedObjects = new Map();
+  env.MEDIA = {
+    async put(key, bytes, options) { storedObjects.set(key, { bytes, options }); },
+    async get(key) {
+      const object = storedObjects.get(key);
+      if (!object) return null;
+      return {
+        body: object.bytes,
+        httpEtag: '"test-etag"',
+        writeHttpMetadata(headers) { headers.set("content-type", object.options.httpMetadata.contentType); },
+      };
+    },
+  };
+  const photo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/7uoAAAAASUVORK5CYII=";
+  const response = await submit({ photo }, { "cf-connecting-ip": "203.0.113.88" });
+  assert.equal(response.status, 201);
+  assert.equal(storedObjects.size, 1);
+  const row = db.prepare("SELECT id, photo_key, photo_url, status FROM reviews").get();
+  assert.match(row.photo_key, /^reviews\/[0-9a-f-]+\.png$/);
+  assert.equal(row.photo_url, `/api/media/${row.photo_key}`);
+  assert.equal(row.status, "pending");
+
+  const pending = await listReviews({ env });
+  assert.equal((await pending.json()).photoUpload, true);
+  assert.deepEqual((await (await listReviews({ env })).json()).reviews, []);
+
+  const approved = await adminPatch({
+    request: new Request("https://site/api/admin/reviews", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ type: "review", action: "approve", id: row.id }),
+    }),
+    env,
+  });
+  assert.equal(approved.status, 200);
+  const publicReview = (await (await listReviews({ env })).json()).reviews[0];
+  assert.equal(publicReview.photoUrl, row.photo_url);
+
+  const media = await getMedia({ env, params: { path: row.photo_key } });
+  assert.equal(media.status, 200);
+  assert.equal(media.headers.get("content-type"), "image/png");
 });
 
 test("validação exige autorização de publicação, nota e texto mínimo", async () => {
