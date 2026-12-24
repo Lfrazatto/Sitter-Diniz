@@ -120,6 +120,30 @@ function money(cents) { return (Number(cents || 0) / 100).toLocaleString("pt-BR"
 function date(value) { return String(value || "").split("-").reverse().join("/"); }
 function times(row) { try { const parsed = JSON.parse(row.appointment_times_json || "[]"); return Array.isArray(parsed) && parsed.length ? parsed.join(", ") : row.appointment_time; } catch { return row.appointment_time; } }
 
+function pricingBreakdownRows(row) {
+  let pricing;
+  try { pricing = JSON.parse(row?.pricing_json || "null"); } catch { return ""; }
+  const serviceCents = Number(pricing?.serviceCentsPerVisit);
+  const travelCents = Number(pricing?.travelFeeCentsPerVisit);
+  const visits = Number(pricing?.visits);
+  const totalCents = (serviceCents + travelCents) * visits;
+  if (pricing?.mode !== "avulsa" || pricing?.travelRoundTrip !== true
+      || !Number.isSafeInteger(serviceCents) || serviceCents < 0
+      || !Number.isSafeInteger(travelCents) || travelCents < 0
+      || !Number.isSafeInteger(visits) || visits < 1 || visits > 56
+      || !Number.isSafeInteger(totalCents) || totalCents !== Number(row?.total_cents)
+      || totalCents !== Number(pricing?.totalCents)) return "";
+  const visitLabel = visits === 1 ? "1 visita" : `${visits} visitas`;
+  return `<tr><td style="padding:5px 0;color:#866f70">Serviços (${visitLabel})</td><td style="padding:5px 0">${money(serviceCents * visits)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Locomoção (${visitLabel} × ${money(travelCents)} por visita; ida e volta)</td><td style="padding:5px 0">${money(travelCents * visits)}</td></tr>`;
+}
+
+function withPricingBreakdown(html, row) {
+  const rows = pricingBreakdownRows(row);
+  if (!rows) return html;
+  const totalRow = '<tr><td style="padding:5px 0;color:#866f70">Valor</td><td style="padding:5px 0">';
+  return html.replace(totalRow, `${rows}${totalRow}`);
+}
+
 function addressLines(row) {
   const lines = [
     ["CEP", row.address_cep], ["Estado", row.address_state], ["Cidade", row.address_city],
@@ -164,7 +188,7 @@ function tutorEmail(event, row, env) {
     tutor_booking_cancelled: `[Diniz Sitter] Reserva ${row.code} cancelada`,
     tutor_review_invite: `[Diniz Sitter] Como foi o atendimento de ${row.pet_name}?`,
   }[event] || `[Diniz Sitter] ${row.code}`;
-  return { subject, html };
+  return { subject, html: withPricingBreakdown(html, row) };
 }
 
 export function buildEmail(event, row, env) {
@@ -176,7 +200,7 @@ export function buildEmail(event, row, env) {
   const reminder = reminderHours ? `<div style="margin-top:16px;padding:12px;background:#fff1f0;border-radius:8px"><b>Reembolso pendente há mais de ${reminderHours}</b><br>O estorno ainda não foi concluído. Abra o App ou a Conta Web da InfinitePay, estorne a venda de ${money(row.total_cents)} e depois clique em <b>Concluir reembolso</b> no painel Financeiro. A cliente ${escapeHtml(row.customer_name)} aguarda a devolução.</div>` : "";
   const paymentMessage = event === "payment_failed" ? `<div style="margin-top:16px;padding:12px;background:#fff1f0;border-radius:8px"><b>Falha retornada pelo provedor</b><br>${escapeHtml(row.last_error || "Verifique o histórico do pagamento")}</div>` : "";
   const html = `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#fffaf7;font-family:Arial,sans-serif;color:#392b2d"><div style="max-width:680px;margin:0 auto;padding:28px 18px"><div style="background:#7b334b;color:#fff;padding:22px 24px;border-radius:14px 14px 0 0"><div style="font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.8">Diniz Sitter</div><h1 style="font-size:24px;margin:10px 0 0">${label}</h1></div><div style="background:#fff;border:1px solid #ead8d4;border-top:0;padding:24px;border-radius:0 0 14px 14px"><h2 style="font-size:16px;color:#7b334b;margin:0 0 12px">Dados do cliente</h2><table style="width:100%;border-collapse:collapse;font-size:14px"><tr><td style="padding:5px 0;color:#866f70;width:145px">Nome</td><td style="padding:5px 0">${escapeHtml(row.customer_name)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Telefone</td><td style="padding:5px 0">${escapeHtml(row.phone)}</td></tr></table><h2 style="font-size:16px;color:#7b334b;margin:24px 0 12px">Pet e serviço</h2><table style="width:100%;border-collapse:collapse;font-size:14px"><tr><td style="padding:5px 0;color:#866f70;width:145px">Pet</td><td style="padding:5px 0">${escapeHtml(row.pet_name)} · ${escapeHtml(row.pet_type)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Serviço</td><td style="padding:5px 0">${escapeHtml(row.service_label)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Data e horário</td><td style="padding:5px 0">${date(row.appointment_date)} · ${escapeHtml(times(row))}</td></tr><tr><td style="padding:5px 0;color:#866f70">Valor</td><td style="padding:5px 0">${money(row.total_cents)}</td></tr><tr><td style="padding:5px 0;color:#866f70">Pagamento</td><td style="padding:5px 0">${escapeHtml(row.payment_status || "pending")}</td></tr><tr><td style="padding:5px 0;color:#866f70">Agendamento</td><td style="padding:5px 0">${escapeHtml(row.status)}</td></tr></table><h2 style="font-size:16px;color:#7b334b;margin:24px 0 12px">Endereço do atendimento</h2><table style="width:100%;border-collapse:collapse;font-size:14px">${addressLines(row)}</table>${refundRequested}${reminder}${cancellation}${paymentMessage}<div style="margin-top:24px;padding-top:16px;border-top:1px solid #ead8d4;font-size:13px;color:#866f70"><b style="color:#392b2d">Código:</b> ${escapeHtml(row.code)}<br><b style="color:#392b2d">Solicitado em:</b> ${escapeHtml(row.created_at)}</div></div></div></body></html>`;
-  return { subject: subjectFor(event, row), html };
+  return { subject: subjectFor(event, row), html: withPricingBreakdown(html, row) };
 }
 
 async function resendRequest(env, path, options = {}) {

@@ -167,7 +167,8 @@ test("horário fora do expediente e data muito distante são recusados", async (
 
 test("valor cobrado vem do servidor e ignora preço enviado pelo navegador", async () => {
   const { data } = await book({ totalCents: 1, priceCents: 1 });
-  assert.equal(data.hold.totalCents, 4900);
+  assert.equal(data.hold.totalCents, 9900);
+  assert.equal(data.hold.pricing.travelFeeCentsPerVisit, 5000);
 });
 
 test("checkout sem credenciais responde 503 sem cobrar", async () => {

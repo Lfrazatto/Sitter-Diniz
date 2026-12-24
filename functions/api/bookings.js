@@ -5,6 +5,7 @@ import {
   bookingCode,
   bookingTimes,
   busyTimesForDate,
+  configuredCommercialPricing,
   configuredServices,
   error,
   ensureBookingExtras,
@@ -26,6 +27,7 @@ import { ensurePaymentSchema, infinitepayConfig } from "./_infinitepay.js";
 import { ensureEmailSchema, scheduleEmailEvent } from "./_email.js";
 import { requestRefund } from "./_refund.js";
 import { availabilityForDate, validateTimes } from "./_availability.js";
+import { calculateStandaloneTotalCents } from "../../shared/commercialPricing.js";
 
 
 export async function onRequestGet({ request, env }) {
@@ -63,6 +65,7 @@ export async function onRequestGet({ request, env }) {
         appointmentDate: row.appointment_date,
         appointmentTimes: publicBooking(row)?.appointmentTimes || [],
         totalCents: row.total_cents,
+        pricing: publicBooking(row)?.pricing || null,
       },
     });
   }
@@ -123,6 +126,7 @@ export async function onRequestPost({ request, env, ctx }) {
   if (!address.street) return error("Informe o nome da rua ou avenida.");
   if (!address.number) return error("Informe o número da residência.");
 
+  const commercialPricing = await configuredCommercialPricing(env);
   const services = await configuredServices(env);
   const selected = ids.map((id) => services[id]).filter(Boolean);
   if (selected.length !== ids.length) return error("Um dos serviços selecionados não está disponível.");
@@ -134,8 +138,11 @@ export async function onRequestPost({ request, env, ctx }) {
   const scheduleError = validateTimes(date, times, visitDuration);
   if (scheduleError) return json({ error: scheduleError, code: "outside_hours" }, 400);
 
-  const perVisitCents = selected.reduce((sum, service) => sum + service.priceCents, 0);
-  const totalCents = perVisitCents * times.length;
+  const serviceCentsPerVisit = selected.reduce((sum, service) => sum + service.priceCents, 0);
+  const travelFeeCentsPerVisit = commercialPricing.travelFeeCents;
+  const perVisitCents = serviceCentsPerVisit + travelFeeCentsPerVisit;
+  const totalCents = calculateStandaloneTotalCents(selected, times.length, travelFeeCentsPerVisit);
+  const pricing = { mode: "avulsa", serviceCentsPerVisit, travelFeeCentsPerVisit, visits: times.length, totalCents, travelRoundTrip: true };
   const code = bookingCode();
   // Sem credenciais da InfinitePay a reserva continua sendo criada (o horário fica
   // segurado e a Mariana confirma o pagamento manualmente pelo painel), em vez de
@@ -157,8 +164,8 @@ export async function onRequestPost({ request, env, ctx }) {
   const serviceLabel = selected.map((service) => service.title).join(" + ");
 
   await env.DB.prepare(
-    `INSERT INTO bookings (id, code, customer_name, phone, pet_name, pet_type, services_json, service_label, appointment_date, appointment_time, appointment_times_json, total_cents, payment_cents, status, payment_status, cancellation_token_hash, hold_token_hash, hold_expires_at, created_at, updated_at, address_cep, address_state, address_city, address_neighborhood, address_street, address_number, address_complement, address_reference, email, pet_profile_json)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'awaiting_payment', 'pending', ?14, ?15, ?16, ?17, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27)`,
+    `INSERT INTO bookings (id, code, customer_name, phone, pet_name, pet_type, services_json, service_label, appointment_date, appointment_time, appointment_times_json, total_cents, payment_cents, status, payment_status, cancellation_token_hash, hold_token_hash, hold_expires_at, created_at, updated_at, address_cep, address_state, address_city, address_neighborhood, address_street, address_number, address_complement, address_reference, email, pet_profile_json, pricing_json)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, 'awaiting_payment', 'pending', ?14, ?15, ?16, ?17, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)`,
   )
     .bind(
       crypto.randomUUID(),
@@ -188,6 +195,7 @@ export async function onRequestPost({ request, env, ctx }) {
       address.reference || null,
       email || null,
       petProfile ? JSON.stringify(petProfile) : null,
+      JSON.stringify(pricing),
     )
     .run();
 
@@ -217,6 +225,7 @@ export async function onRequestPost({ request, env, ctx }) {
         date,
         times,
         totalCents,
+        pricing,
         gatewayConfigured: config.configured,
         provider: "infinitepay",
       },

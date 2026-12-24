@@ -6,7 +6,7 @@ import SiteHeader from "@/components/site/SiteHeader";
 import SiteFooter from "@/components/site/SiteFooter";
 import Reveal from "@/components/site/Reveal";
 import { catalogForPrices, money } from "@/lib/catalog";
-import { useServicePrices } from "@/lib/prices";
+import { useCommercialPricing, useServicePrices } from "@/lib/prices";
 import { servicesContent } from "@/lib/servicesContent";
 import { track } from "@/lib/analytics";
 
@@ -23,6 +23,7 @@ export default function Services() {
     path: "/servicos",
   });
   const prices = useServicePrices();
+  const commercial = useCommercialPricing();
   const activeCatalog = catalogForPrices(prices);
   const [region, setRegion] = useState({ cep: "", neighborhood: "" });
 
@@ -64,7 +65,7 @@ export default function Services() {
                   <p>{service.text}</p>
                   <div className="ds-service-meta">
                     <b>{current ? money(current.priceCents) : "Consulte"}</b>
-                    <span><Clock3 size={13} aria-hidden="true" /> {current ? `${current.duration} min por visita` : "valor no agendamento"}</span>
+                    <span><Clock3 size={13} aria-hidden="true" /> {current ? `${current.duration} min · serviço, sem locomoção` : "valor no agendamento"}</span>
                   </div>
                   <div className="ds-service-links">
                     {detailSlug
@@ -79,8 +80,31 @@ export default function Services() {
             })}
           </div>
           <Reveal>
-            <p className="ds-catalog-note">O valor é calculado por visita e recalculado no servidor no momento da cobrança. Precisa de um formato diferente? <a className="ds-link-inline" href="https://wa.me/5511933753207" target="_blank" rel="noreferrer">Converse com a Mariana</a>.</p>
+            <p className="ds-catalog-note"><b>Locomoção avulsa: {money(commercial.travelFeeCents)} por visita</b>, incluindo ida e volta. Se combinar vários serviços na mesma visita, a locomoção é cobrada uma só vez. O total avulso é calculado no agendamento.</p>
           </Reveal>
+        </div>
+      </section>
+
+      <section className="ds-section ds-packages" id="pacotes" aria-labelledby="titulo-pacotes">
+        <div className="ds-wrap">
+          <Reveal>
+            <div className="ds-section-head"><div><p className="ds-eyebrow"><span /> Acompanhamento contínuo</p><h2 id="titulo-pacotes">Pacotes semanais <em>e mensais.</em></h2></div><p>Mais praticidade e tranquilidade para você e seu pet, com acompanhamento durante todo o período contratado.</p></div>
+          </Reveal>
+          <div className="ds-package-grid">
+            {["viagem", "pos", "passeios", "fluido", "especiais"].map((id) => {
+              const service = activeCatalog.find(item => item.id === id);
+              const amounts = commercial.packagePricesCents[id] || [];
+              if (!service) return null;
+              const Icon = service.icon;
+              return <article className="ds-package-card" key={id}>
+                <div className="ds-package-title"><span className="ds-service-icon"><Icon size={19} aria-hidden="true" /></span><div><h3>{service.title}</h3><span>2 visitas por dia · todos os dias</span></div></div>
+                <span className="ds-package-badge">LOCOMOÇÃO INCLUSA</span>
+                <div className="ds-package-periods">{amounts.map((cents, index) => <div className="ds-package-period" key={index}><span>{index + 1} {index ? "semanas" : "semana"} · {(index + 1) * 7} dias</span><b>{money(cents)}</b><small>{(index + 1) * 14} visitas no total</small><a href={`/?mode=package&service=${id}&weeks=${index + 1}#agendamento`}>Solicitar este pacote</a></div>)}</div>
+                <p>Ida e volta inclusas durante o período. Horários combinados com a Mariana antes de confirmar; sem pagamento ou bloqueio da agenda nesta etapa.</p>
+              </article>;
+            })}
+          </div>
+          <div className="ds-package-notes"><p><b>Frequência diferente de 2 visitas/dia ou visitas extras?</b> O preço do pacote muda e precisa ser confirmado pela Mariana; não estimamos valores automaticamente.</p><p>Banho simples não possui pacote. Os pacotes apresentados consideram 2 visitas por dia durante todos os dias do período contratado.</p></div>
         </div>
       </section>
 

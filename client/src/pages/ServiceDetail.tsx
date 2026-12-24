@@ -7,7 +7,7 @@ import SiteFooter from "@/components/site/SiteFooter";
 import Reveal from "@/components/site/Reveal";
 import NotFound from "@/pages/NotFound";
 import { catalog, money } from "@/lib/catalog";
-import { useServicePrices } from "@/lib/prices";
+import { useCommercialPricing, useServicePrices } from "@/lib/prices";
 import { servicesContent, serviceBySlug } from "@/lib/servicesContent";
 import { track } from "@/lib/analytics";
 
@@ -17,6 +17,7 @@ export default function ServiceDetail() {
   const params = useParams<{ slug: string }>();
   const service = serviceBySlug(params.slug || "");
   const prices = useServicePrices();
+  const commercial = useCommercialPricing();
   const [openFaq, setOpenFaq] = useState(0);
   const price = prices.find((entry) => entry.id === service?.id);
 
@@ -111,13 +112,20 @@ export default function ServiceDetail() {
               <p className="ds-eyebrow"><span /> Valor por visita</p>
               <strong>{price ? money(price.priceCents) : "Consulte"}</strong>
               <span className="ds-service-duration"><Clock3 size={14} aria-hidden="true" /> {price ? `${price.duration} min por visita` : "duração no agendamento"}</span>
-              <p>O valor é recalculado no servidor no momento da cobrança. Pagamento por Pix ou cartão em até 12x no checkout da InfinitePay.</p>
+              <p>Valor do serviço antes da locomoção. Para visita avulsa, soma-se {money(commercial.travelFeeCents)} por visita (ida e volta); a locomoção é cobrada uma vez, mesmo ao combinar serviços. O total é recalculado no servidor.</p>
               <a className="ds-btn" href={`/?service=${service.id}#agendamento`}>Escolher data e horário <ArrowRight size={15} aria-hidden="true" /></a>
               <small>Horários: seg–sex 8h às 20h (último início 19h) · sábado até 15h · domingo fechado</small>
             </aside>
           </div>
         </div>
       </section>
+
+      {commercial.packagePricesCents[service.id] && <section className="ds-section ds-detail-packages" aria-labelledby="titulo-pacote-servico">
+        <div className="ds-wrap"><Reveal><div className="ds-section-head"><div><p className="ds-eyebrow"><span /> Locomoção inclusa</p><h2 id="titulo-pacote-servico">Pacotes de <em>{item?.title.toLowerCase()}.</em></h2></div><p>Todos consideram 2 visitas por dia, durante todos os dias do período. As datas e os horários são combinados antes de confirmar.</p></div></Reveal>
+          <div className="ds-detail-package-grid">{commercial.packagePricesCents[service.id].map((cents, index) => <article key={index}><span>{index + 1} {index ? "semanas" : "semana"} · {(index + 1) * 7} dias</span><b>{money(cents / 100)}</b><small>2 visitas/dia · {(index + 1) * 14} visitas · ida e volta inclusas</small><a className="ds-btn" href={`/?mode=package&service=${service.id}&weeks=${index + 1}#agendamento`}>Solicitar pacote</a></article>)}</div>
+          <p className="ds-package-notice">Frequência diferente ou visitas extras alteram o preço. Solicite um orçamento; nenhum valor será estimado sem confirmação. Pacotes não incluem Banho simples.</p>
+        </div>
+      </section>}
 
       <section className="ds-section ds-service-body">
         <div className="ds-wrap ds-service-body-grid">

@@ -8,6 +8,8 @@ type Props = {
   times: string[];
   date: string;
   perVisit: number;
+  servicePerVisit: number;
+  travelFeeCents: number;
   duration: number;
   totalCents: number;
   step: number;
@@ -26,7 +28,7 @@ function useCompactLayout() {
   return compact;
 }
 
-export default function SummaryPanel({ selected, times, date, perVisit, duration, totalCents, step, holdTotalCents }: Props) {
+export default function SummaryPanel({ selected, times, date, perVisit, servicePerVisit, travelFeeCents, duration, totalCents, step, holdTotalCents }: Props) {
   const [open, setOpen] = useState(false);
   const compact = useCompactLayout();
   const visits = Math.max(1, times.length);
@@ -59,7 +61,9 @@ export default function SummaryPanel({ selected, times, date, perVisit, duration
           <div><dt>Visitas</dt><dd>{times.length ? `${times.length} ${times.length === 1 ? "visita" : "visitas"}` : "a definir"}</dd></div>
           <div><dt>Duração por visita</dt><dd>{duration || 0} min</dd></div>
           <div><dt>Tempo total</dt><dd>{times.length ? `${duration * times.length} min` : `${duration} min por visita`}</dd></div>
-          <div><dt>Valor por visita</dt><dd>{money(perVisit)}</dd></div>
+          <div><dt>Serviços por visita</dt><dd>{money(servicePerVisit)}</dd></div>
+          <div><dt>Locomoção ida e volta · por visita</dt><dd>{money(travelFeeCents / 100)}</dd></div>
+          <div><dt>Total por visita</dt><dd>{money(perVisit)}</dd></div>
           <div className="bk-summary-date"><dt>Data</dt><dd>{date ? formatDate(date) : "a escolher"}</dd></div>
           <div className="bk-summary-date"><dt>Horários</dt><dd>{times.length ? times.join(" · ") : "a escolher"}</dd></div>
         </dl>
@@ -67,7 +71,7 @@ export default function SummaryPanel({ selected, times, date, perVisit, duration
           <span>Total <small>· {visits} {visits === 1 ? "visita" : "visitas"}</small></span>
           <b><AnimatedMoney cents={effectiveCents} /></b>
         </div>
-        <p className="bk-summary-note"><ShieldCheck size={14} aria-hidden="true" /> Pagamento integral no checkout da InfinitePay, com Pix ou cartão. Sem taxas escondidas.</p>
+        <p className="bk-summary-note"><ShieldCheck size={14} aria-hidden="true" /> Locomoção multiplicada por visita. Se combinar mais serviços na mesma visita, não há outra taxa; o total é recalculado no servidor.</p>
       </div>
     </aside>
   );

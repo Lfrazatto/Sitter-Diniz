@@ -4,7 +4,7 @@ import { useSeo } from "@/hooks/useSeo";
 import SiteHeader from "@/components/site/SiteHeader";
 import SiteFooter from "@/components/site/SiteFooter";
 
-type Booking = { code: string; petName: string; serviceLabel: string; appointmentDate: string; appointmentTimes?: string[]; appointmentTime: string; totalCents: number; status: string; paymentStatus: string };
+type Booking = { code: string; petName: string; serviceLabel: string; appointmentDate: string; appointmentTimes?: string[]; appointmentTime: string; totalCents: number; pricing?: { serviceCentsPerVisit: number; travelFeeCentsPerVisit: number; visits: number } | null; status: string; paymentStatus: string };
 type Transaction = { id: string; status: string; method: string; amountCents: number; transactionNsu?: string | null; captureMethod?: string | null };
 
 const money = (cents: number) => (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -82,7 +82,7 @@ export default function PaymentReturn() {
               {state === "error" && <p className="ds-pay-notice is-error">{message}</p>}
               {state === "confirmed" && <div className="ds-pay-success"><div className="ds-pay-check"><Check size={26} aria-hidden="true" /></div><h2>Reserva confirmada!</h2><p>Pagamento aprovado pela InfinitePay e horários reservados para você.</p></div>}
               {latest && <div className="ds-pay-box"><div><span>Cobrança</span><b>{money(latest.amountCents || 0)}</b></div><small>Status: {statusText(latest.status)}{latest.captureMethod ? ` · ${latest.captureMethod === "PIX" ? "Pix" : "Cartão de crédito"}` : ""}</small>{latest.transactionNsu && <small>Identificador da transação: {latest.transactionNsu}</small>}</div>}
-              {booking && <div className="ds-pay-box"><div><span>Código da reserva</span><b>{booking.code}</b></div><small>{booking.petName} · {booking.serviceLabel}</small><small>{formatDate(booking.appointmentDate)} às {(booking.appointmentTimes?.length ? booking.appointmentTimes : [booking.appointmentTime]).join(", ")}</small><small>Guarde este código para consultar ou cancelar em Minhas reservas.</small></div>}
+              {booking && <div className="ds-pay-box"><div><span>Código da reserva</span><b>{booking.code}</b></div><small>{booking.petName} · {booking.serviceLabel}</small><small>{formatDate(booking.appointmentDate)} às {(booking.appointmentTimes?.length ? booking.appointmentTimes : [booking.appointmentTime]).join(", ")}</small>{booking.pricing && <><small>Serviços: {money(booking.pricing.serviceCentsPerVisit / 100)} por visita</small><small>Locomoção de ida e volta: {money(booking.pricing.travelFeeCentsPerVisit / 100)} × {booking.pricing.visits} visita(s)</small></>}<small>Guarde este código para consultar ou cancelar em Minhas reservas.</small></div>}
               <div className="ds-pay-actions">
                 {state === "pending" && <button className="ds-btn ds-btn-ghost" type="button" onClick={check}><Clock3 size={15} aria-hidden="true" /> Verificar novamente</button>}
                 <a className="ds-btn" href="/meus-agendamentos">Ver minhas reservas</a>

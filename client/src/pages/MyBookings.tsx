@@ -135,6 +135,7 @@ export default function MyBookings() {
         <div><dt>Serviços</dt><dd>{item.serviceLabel}</dd></div>
         <div><dt>Data</dt><dd><CalendarDays size={14} aria-hidden="true" /> {formatDate(item.appointmentDate)}</dd></div>
         <div><dt>Horários</dt><dd><Clock3 size={14} aria-hidden="true" /> {times.join(" · ")}</dd></div>
+        {item.pricing && <><div><dt>Serviços por visita</dt><dd>{money(item.pricing.serviceCentsPerVisit / 100)}</dd></div><div><dt>Locomoção de ida e volta</dt><dd>{money(item.pricing.travelFeeCentsPerVisit / 100)} × {item.pricing.visits} visita(s)</dd></div></>}
         <div><dt>Valor</dt><dd>{money((item.paymentCents || item.totalCents) / 100)}</dd></div>
         <div><dt>Pagamento</dt><dd>{paymentStatusText(item.paymentStatus)}</dd></div>
       </dl>

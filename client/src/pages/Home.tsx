@@ -11,7 +11,7 @@ import SiteFooter from "@/components/site/SiteFooter";
 import Reveal from "@/components/site/Reveal";
 import CountUp from "@/components/site/CountUp";
 import { catalogForPrices, money } from "@/lib/catalog";
-import { useServicePrices } from "@/lib/prices";
+import { useCommercialPricing, useServicePrices } from "@/lib/prices";
 import { serviceSlug } from "@/lib/serviceSlugs";
 import { servicesContent } from "@/lib/servicesContent";
 
@@ -82,6 +82,7 @@ export default function Home() {
     },
   });
   const prices = useServicePrices();
+  const commercial = useCommercialPricing();
   const activeCatalog = catalogForPrices(prices);
   const featuredServices = [
     ...featured.map((id) => activeCatalog.find((item) => item.id === id)).filter((item): item is (typeof activeCatalog)[number] => item !== undefined),
@@ -155,7 +156,7 @@ export default function Home() {
                 <p className="ds-eyebrow"><span /> Cuidado sob medida</p>
                 <h2>Serviços para cada <em>rotina.</em></h2>
               </div>
-              <p>Quatro dos cuidados mais procurados, com valores que vêm direto do painel da Mariana. O catálogo completo fica disponível no agendamento e na página de serviços.</p>
+              <p>Quatro dos cuidados mais procurados, com valores por serviço antes da locomoção. O catálogo completo e os pacotes ficam na página de serviços.</p>
             </div>
           </Reveal>
           <div className="ds-service-grid">
@@ -184,8 +185,8 @@ export default function Home() {
           </div>
           <Reveal>
             <div className="ds-service-foot">
-              <p><b>Precisa de algo diferente?</b> Higiene, fluido terapia e cuidados especiais também estão disponíveis no agendamento.</p>
-              <a className="ds-btn ds-btn-ghost" href="/servicos">Ver todos os serviços <ArrowRight size={16} aria-hidden="true" /></a>
+              <p><b>Locomoção avulsa: {money(commercial.travelFeeCents)} por visita</b>, ida e volta. A taxa é cobrada uma vez por visita, mesmo com vários serviços. Nos pacotes, a locomoção já está inclusa.</p>
+              <a className="ds-btn ds-btn-ghost" href="/servicos#pacotes">Ver serviços e pacotes <ArrowRight size={16} aria-hidden="true" /></a>
             </div>
           </Reveal>
         </div>

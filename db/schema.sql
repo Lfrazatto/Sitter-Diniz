@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS bookings (
   address_street TEXT,
   address_number TEXT,
   address_complement TEXT,
-  address_reference TEXT
+  address_reference TEXT,
+  pricing_json TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_bookings_appointment ON bookings (appointment_date, appointment_time);

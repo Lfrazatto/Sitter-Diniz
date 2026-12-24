@@ -71,7 +71,8 @@ async function book(overrides = {}) {
 test("reserva cria hold, link único na InfinitePay e confirma só após payment_check", async () => {
   const { response, data } = await book();
   assert.equal(response.status, 201);
-  assert.equal(data.hold.totalCents, 4900);
+  assert.equal(data.hold.totalCents, 9900);
+  assert.deepEqual(data.hold.pricing, { mode: "avulsa", serviceCentsPerVisit: 4900, travelFeeCentsPerVisit: 5000, visits: 1, totalCents: 9900, travelRoundTrip: true });
   assert.equal(data.hold.provider, "infinitepay");
   const token = data.hold.token;
 
@@ -79,7 +80,7 @@ test("reserva cria hold, link único na InfinitePay e confirma só após payment
   const payment = await created.json();
   assert.equal(created.status, 201);
   assert.equal(payment.checkoutUrl, "https://checkout.infinitepay.com.br/link-1");
-  assert.equal(fetchCalls[0].body.items[0].price, 4900);
+  assert.equal(fetchCalls[0].body.items[0].price, 9900);
 
   // Reaproveita o mesmo link em vez de criar outro
   const again = await startPayment({ request: new Request("https://pet-amor.pages.dev/api/payments", { method: "POST", body: JSON.stringify({ token, method: "PIX" }) }), env, ctx });
@@ -93,12 +94,12 @@ test("reserva cria hold, link único na InfinitePay e confirma só após payment
 
   // Webhook sem pagamento confirmado não confirma a reserva
   fetchHandler = () => ({ ok: true, status: 200, text: async () => JSON.stringify({ success: true, paid: false }) });
-  const notifyBody = JSON.stringify({ invoice_slug: "slug-1", order_nsu: orderNsu, transaction_nsu: "nsu-1", amount: 4900 });
+  const notifyBody = JSON.stringify({ invoice_slug: "slug-1", order_nsu: orderNsu, transaction_nsu: "nsu-1", amount: 9900 });
   await webhook({ request: new Request("https://pet-amor.pages.dev/api/payments/webhook", { method: "POST", body: notifyBody }), env, ctx });
   assert.equal(db.prepare("SELECT status FROM bookings").get().status, "awaiting_payment");
 
   // Com paid: true a reserva é confirmada
-  fetchHandler = () => ({ ok: true, status: 200, text: async () => JSON.stringify({ success: true, paid: true, amount: 4900, installments: 1, capture_method: "pix" }) });
+  fetchHandler = () => ({ ok: true, status: 200, text: async () => JSON.stringify({ success: true, paid: true, amount: 9900, installments: 1, capture_method: "pix" }) });
   const ok = await webhook({ request: new Request("https://pet-amor.pages.dev/api/payments/webhook", { method: "POST", body: notifyBody }), env, ctx });
   assert.equal((await ok.json()).status, "approved");
   const bookingRow = db.prepare("SELECT * FROM bookings").get();
@@ -122,6 +123,21 @@ test("reserva cria hold, link único na InfinitePay e confirma só após payment
   assert.equal((await duplicate.json()).duplicate, true);
 });
 
+test("avulso cobra locomoção uma vez por cada visita, não por serviço", async () => {
+  const twoVisits = await book({ times: ["10:00", "14:00"] });
+  assert.equal(twoVisits.response.status, 201);
+  assert.equal(twoVisits.data.hold.totalCents, 19800);
+  assert.equal(twoVisits.data.hold.pricing.serviceCentsPerVisit, 4900);
+  assert.equal(twoVisits.data.hold.pricing.travelFeeCentsPerVisit, 5000);
+  assert.equal(twoVisits.data.hold.pricing.visits, 2);
+
+  const combined = await book({ services: ["viagem", "fluido"], times: ["16:00"] });
+  assert.equal(combined.response.status, 201);
+  assert.equal(combined.data.hold.totalCents, 15900);
+  assert.equal(combined.data.hold.pricing.serviceCentsPerVisit, 10900);
+  assert.equal(combined.data.hold.pricing.travelFeeCentsPerVisit, 5000);
+});
+
 test("valor divergente no payment_check não confirma e fica em análise", async () => {
   const { data } = await book();
   await startPayment({ request: new Request("https://pet-amor.pages.dev/api/payments", { method: "POST", body: JSON.stringify({ token: data.hold.token, method: "CREDIT_CARD" }) }), env, ctx });
@@ -137,7 +153,7 @@ test("agenda bloqueia horário já pago e reserva sem credenciais continua poss�
   const { data } = await book();
   await startPayment({ request: new Request("https://pet-amor.pages.dev/api/payments", { method: "POST", body: JSON.stringify({ token: data.hold.token, method: "PIX" }) }), env, ctx });
   const orderNsu = db.prepare("SELECT external_reference FROM payment_transactions").get().external_reference;
-  fetchHandler = () => ({ ok: true, status: 200, text: async () => JSON.stringify({ success: true, paid: true, amount: 4900, installments: 1, capture_method: "pix" }) });
+  fetchHandler = () => ({ ok: true, status: 200, text: async () => JSON.stringify({ success: true, paid: true, amount: 9900, installments: 1, capture_method: "pix" }) });
   const body = JSON.stringify({ invoice_slug: "slug-3", order_nsu: orderNsu, transaction_nsu: "nsu-3" });
   await webhook({ request: new Request("https://pet-amor.pages.dev/api/payments/webhook", { method: "POST", body }), env, ctx });
 
@@ -199,7 +215,7 @@ test("InfiniteTap gera deep link e registra venda pendente sem baixa automática
   const tap = await adminCall({ action: "tap_link", code, method: "credit", installments: 3 });
   assert.equal(tap.status, 200);
   const parsed = new URL(tap.data.deeplink);
-  assert.equal(parsed.searchParams.get("amount"), "4900");
+  assert.equal(parsed.searchParams.get("amount"), "9900");
   assert.equal(parsed.searchParams.get("installments"), "3");
   assert.equal(parsed.searchParams.get("handle"), "dinizsitter");
   assert.equal(parsed.searchParams.get("order_id"), tap.data.orderId);

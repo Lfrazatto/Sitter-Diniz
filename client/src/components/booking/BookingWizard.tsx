@@ -14,6 +14,7 @@ import {
 } from "@/lib/booking";
 import { track } from "@/lib/analytics";
 import { catalogForPrices } from "@/lib/catalog";
+import { fallbackCommercialPricing, type CommercialPricing } from "@/lib/prices";
 
 const stepTitles = ["Escolha seus serviços", "Escolha a data e os horários", "Seus dados", "Pagamento seguro"];
 const stepShort = ["Serviços", "Data e horários", "Seus dados", "Pagamento"];
@@ -25,8 +26,16 @@ const emptyAddress: Address = { cep: "", state: "", city: "", neighborhood: "", 
 const emptyForm: FormState = { customerName: "", phone: "", email: "", petName: "", petType: "Cães", otherPetType: "", address: emptyAddress };
 
 export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
+  const initialParams = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
+  const initialPackageService = initialParams.get("service") || "viagem";
+  const initialPackageAllowed = Object.hasOwn(fallbackCommercialPricing.packagePricesCents, initialPackageService);
   const [services, setServices] = useState<Service[]>(defaultServices);
   const [selected, setSelected] = useState<string[]>(["viagem"]);
+  const [commercialPricing, setCommercialPricing] = useState<CommercialPricing>(fallbackCommercialPricing);
+  const [mode, setMode] = useState<"avulsa" | "pacote">(initialParams.get("mode") === "package" && initialPackageAllowed ? "pacote" : "avulsa");
+  const [packageService, setPackageService] = useState(initialPackageAllowed ? initialPackageService : "viagem");
+  const [packageWeeks, setPackageWeeks] = useState(Math.min(4, Math.max(1, Number(initialParams.get("weeks")) || 1)));
+  const [dailyVisits, setDailyVisits] = useState(initialParams.get("mode") === "package" && initialPackageAllowed ? 2 : 1);
   const [date, setDate] = useState(() => nextOpenDate(tomorrow()));
   const [times, setTimes] = useState<string[]>(() => {
     const firstDay = slotsForDate(nextOpenDate(tomorrow()));
@@ -62,6 +71,9 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
     fetch("/api/settings")
       .then(response => response.ok ? response.json() : null)
       .then(data => {
+        if (data?.commercialPricing && Number.isInteger(data.commercialPricing.travelFeeCents)) {
+          setCommercialPricing({ ...fallbackCommercialPricing, ...data.commercialPricing, packageTravelIncluded: true });
+        }
         if (Array.isArray(data?.services) && data.services.length) {
           const cards = catalogForPrices(data.services);
           const nextServices = cards.map(card => {
@@ -91,8 +103,12 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
 
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("service");
+    const requestedMode = new URLSearchParams(window.location.search).get("mode");
     if (requested && services.some(service => service.id === requested)) {
       setSelected([requested]);
+      const packageAllowed = Object.hasOwn(fallbackCommercialPricing.packagePricesCents, requested);
+      if (packageAllowed) setPackageService(requested);
+      if (requestedMode === "package") setMode(packageAllowed ? "pacote" : "avulsa");
       window.setTimeout(() => document.getElementById("agendamento")?.scrollIntoView({ behavior: "smooth" }), 120);
     }
   }, [services]);
@@ -134,7 +150,8 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
   }, [form.address.cep]);
 
   const selectedServices = useMemo(() => services.filter(service => selected.includes(service.id)), [services, selected]);
-  const perVisit = useMemo(() => selectedServices.reduce((sum, service) => sum + service.price, 0), [selectedServices]);
+  const servicePerVisit = useMemo(() => selectedServices.reduce((sum, service) => sum + service.price, 0), [selectedServices]);
+  const perVisit = servicePerVisit + commercialPricing.travelFeeCents / 100;
   const duration = useMemo(() => selectedServices.reduce((sum, service) => sum + service.duration, 0), [selectedServices]);
   useEffect(() => {
     let active = true;
@@ -164,6 +181,23 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
 
   const visits = Math.max(1, times.length);
   const total = perVisit * visits;
+
+  function requestPackageQuote() {
+    const service = services.find(item => item.id === packageService);
+    if (!service) return;
+    const weeks = Math.min(4, Math.max(1, packageWeeks));
+    const packagePriceCents = commercialPricing.packagePricesCents[packageService]?.[weeks - 1];
+    if (!Object.hasOwn(fallbackCommercialPricing.packagePricesCents, packageService)
+        || !Number.isSafeInteger(packagePriceCents) || packagePriceCents < 0) {
+      setNotice("Este serviço não possui pacote fixo. Se precisar de mais visitas, peça um orçamento pelo WhatsApp.");
+      return;
+    }
+    const count = weeks * 7 * dailyVisits;
+    const message = dailyVisits === 2
+      ? `Oi, Mariana! Quero solicitar o pacote de ${weeks} ${weeks === 1 ? "semana" : "semanas"} de ${service.title}, com 2 visitas por dia (${count} visitas no total), no valor de ${money(packagePriceCents / 100)}. Sei que a locomoção de ida e volta está inclusa. Quero combinar as datas e horários antes de confirmar. Meu pet: [nome]. Endereço/bairro: [informar].`
+      : `Oi, Mariana! Gostaria de um orçamento para ${service.title} por ${weeks} ${weeks === 1 ? "semana" : "semanas"}, com ${dailyVisits} ${dailyVisits === 1 ? "visita" : "visitas"} por dia (${count} visitas no período). Entendi que essa frequência não está coberta pelo preço fixo do pacote e que visitas extras alteram o valor. Por favor, confirme o orçamento e a locomoção antes de qualquer confirmação. Meu pet: [nome]. Endereço/bairro: [informar].`;
+    window.open(`https://wa.me/5511933753207?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+  }
 
   // Anúncio e foco ao trocar de etapa (acessibilidade).
   useEffect(() => {
@@ -247,6 +281,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
 
   const toggleTime = (value: string) => {
     setNotice("");
+    if (!times.includes(value) && times.length >= dailyVisits) { setNotice(`Você escolheu ${dailyVisits} ${dailyVisits === 1 ? "visita" : "visitas"} por dia. Selecione exatamente essa quantidade de horários.`); return; }
     setTimes(current => current.includes(value) ? current.filter(item => item !== value) : [...current, value].sort());
   };
 
@@ -282,7 +317,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
 
   async function submitBooking() {
     setNotice("");
-    if (!times.length) { setStep(2); setNotice("Escolha pelo menos um horário."); return; }
+    if (times.length !== dailyVisits) { setStep(2); setNotice(`Escolha exatamente ${dailyVisits} ${dailyVisits === 1 ? "horário" : "horários"}, conforme a frequência diária selecionada.`); return; }
     const found = validate();
     setErrors(found);
     if (Object.keys(found).length) {
@@ -400,6 +435,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
 
   const expired = remaining === "expirado";
   const latestStatus = paymentTransaction?.status || "";
+  const packagePriceCents = commercialPricing.packagePricesCents[packageService]?.[packageWeeks - 1];
   const methodLabel = (method: string) => method === "PIX" ? "Pix" : "Cartão de crédito";
 
   return <section id="agendamento" className="booking-section section-pad">
@@ -407,7 +443,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
       <div className="bk-intro-copy">
         <p className="eyebrow"><span className="eyebrow-dot" /> Agendamento fácil e seguro</p>
         <h2>Reserve um momento<br /><em>de cuidado.</em></h2>
-        <p>Escolha os serviços, um ou mais horários no mesmo dia e pague com Pix ou cartão. A reserva é confirmada somente depois que o pagamento é validado no backend.</p>
+        <p>Escolha a frequência de visitas por dia. Para pacotes, o valor fixo considera 2 visitas diárias; as datas e os horários serão combinados com a Mariana antes de confirmar ou pagar.</p>
       </div>
       <ProgressSteps current={step} onNavigate={goTo} />
     </div>
@@ -425,24 +461,29 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
 
         {step === 1 && (
           <div className="bk-body" key="step-1">
-            <div className="bk-body-head">
-              <b>O que o seu pet precisa?</b>
-              <small>Combine quantos serviços quiser — o valor é somado por visita.</small>
+            <div className="bk-mode-toggle" role="group" aria-label="Modalidade de contratação">
+              <button type="button" className={mode === "avulsa" ? "is-selected" : ""} aria-pressed={mode === "avulsa"} onClick={() => { setMode("avulsa"); setNotice(""); }}>Visita avulsa</button>
+              <button type="button" className={mode === "pacote" ? "is-selected" : ""} aria-pressed={mode === "pacote"} onClick={() => { setMode("pacote"); setDailyVisits(2); setNotice(""); }}>Pacote semanal ou mensal</button>
             </div>
-            <div className="bk-services">
-              {services.map(service => (
-                <ServiceCard key={service.id} service={service} selected={selected.includes(service.id)} onToggle={() => toggleService(service.id)} />
-              ))}
-            </div>
-            <div className="bk-inline-total">
-              <span>Valor por visita <small>· {duration} min de cuidado</small></span>
-              <b><AnimatedMoney cents={perVisit * 100} /></b>
-            </div>
-            {notice && <Notice tone="error">{notice}</Notice>}
-            {!selected.length && <Notice>Escolha pelo menos um serviço para continuar.</Notice>}
-            <button type="button" className="bk-button" disabled={!selected.length} onClick={() => goTo(2)}>
-              Escolher data e horários <ArrowRight size={17} aria-hidden="true" />
-            </button>
+            {mode === "pacote" ? <div className="bk-package-request">
+              <div className="bk-body-head"><b>Monte seu pedido de pacote</b><small>O preço fixo é válido para 2 visitas por dia durante todos os dias do período.</small></div>
+              <label>Serviço do pacote<select value={packageService} onChange={event => setPackageService(event.target.value)}>{["viagem", "pos", "passeios", "fluido", "especiais"].map(id => { const item = services.find(service => service.id === id); return item ? <option key={id} value={id}>{item.title}</option> : null; })}</select></label>
+              <label>Período<select value={packageWeeks} onChange={event => setPackageWeeks(Number(event.target.value))}>{[1, 2, 3, 4].map(weeks => <option key={weeks} value={weeks}>{weeks} {weeks === 1 ? "semana" : "semanas"} · {weeks * 7} dias</option>)}</select></label>
+              <label>Quantas visitas por dia?<select value={dailyVisits} onChange={event => setDailyVisits(Number(event.target.value))}>{[1, 2, 3, 4, 5, 6].map(count => <option key={count} value={count}>{count} {count === 1 ? "visita" : "visitas"} por dia</option>)}</select></label>
+              {dailyVisits === 2 ? <div className="bk-package-total"><span><b>Valor total do pacote</b><small>2 visitas/dia · {packageWeeks * 7} dias · {packageWeeks * 14} visitas</small></span><strong>{money((packagePriceCents || 0) / 100)}</strong></div> : <Notice>O valor fixo informado cobre 2 visitas por dia. Para {dailyVisits} visitas diárias ({packageWeeks * 7 * dailyVisits} visitas no período), solicite um orçamento: não calcularemos um preço sem confirmação.</Notice>}
+              <p className="bk-package-included"><b>LOCOMOÇÃO INCLUSA</b><br />Ida e volta da profissional para as visitas previstas, sem taxa adicional. Os horários serão combinados com a Mariana antes de confirmar; este pedido não bloqueia horários nem inicia pagamento. Visitas extras alteram o preço do pacote e serão orçadas separadamente.</p>
+              {notice && <Notice tone="error">{notice}</Notice>}
+              <button type="button" className="bk-button" onClick={requestPackageQuote}><MessageCircle size={17} aria-hidden="true" /> {dailyVisits === 2 ? "Solicitar pacote e combinar horários" : "Pedir orçamento no WhatsApp"}</button>
+            </div> : <>
+              <div className="bk-body-head"><b>O que o seu pet precisa?</b><small>Combine quantos serviços quiser — a locomoção é cobrada uma vez por visita.</small></div>
+              <div className="bk-services">{services.map(service => <ServiceCard key={service.id} service={service} selected={selected.includes(service.id)} onToggle={() => toggleService(service.id)} />)}</div>
+              <label className="bk-frequency">Quantas visitas você quer neste dia?<select value={dailyVisits} onChange={event => { const count = Number(event.target.value); setDailyVisits(count); setTimes(current => current.slice(0, count)); }}>{[1, 2, 3, 4, 5, 6].map(count => <option key={count} value={count}>{count} {count === 1 ? "visita" : "visitas"}</option>)}</select></label>
+              <div className="bk-inline-total"><span>Por visita <small>serviços {money(servicePerVisit)} + locomoção {money(commercialPricing.travelFeeCents / 100)} · {duration} min</small></span><b><AnimatedMoney cents={perVisit * 100} /></b></div>
+              <p className="bk-transport-note">Taxa de locomoção de ida e volta: {money(commercialPricing.travelFeeCents / 100)} por visita. Se combinar mais de um serviço na mesma visita, a taxa continua sendo cobrada apenas uma vez.</p>
+              {notice && <Notice tone="error">{notice}</Notice>}
+              {!selected.length && <Notice>Escolha pelo menos um serviço para continuar.</Notice>}
+              <button type="button" className="bk-button" disabled={!selected.length} onClick={() => goTo(2)}>Escolher data e horários <ArrowRight size={17} aria-hidden="true" /></button>
+            </>}
           </div>
         )}
 
@@ -451,7 +492,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
             <button type="button" className="bk-back" onClick={() => goTo(1)}><ArrowLeft size={15} aria-hidden="true" /> Voltar para serviços</button>
             <div className="bk-body-head">
               <b>Quando vamos cuidar dele?</b>
-              <small>Atendemos de segunda a sexta, das 8h às 20h (última visita começa às 19h), e aos sábados até as 15h. Domingo é fechado. Marque até 6 visitas no mesmo dia.</small>
+              <small>Atendemos de segunda a sexta, das 8h às 20h, e aos sábados até as 15h. Domingo é fechado para avulsos. Selecione {dailyVisits} {dailyVisits === 1 ? "horário" : "horários"} no dia; para pacotes, datas e horários são combinados com a Mariana.</small>
             </div>
             <div className="bk-datetime">
               <BookingCalendar value={date} min={minDate} max={maxDate} duration={duration} onChange={changeDate} />
@@ -460,10 +501,10 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
             <div className="bk-selection-summary">
               <span><Sparkles size={15} aria-hidden="true" /> {formatDateLong(date)}</span>
               <b>{times.length ? times.join(" · ") : "escolha os horários"}</b>
-              <small>{times.length} {times.length === 1 ? "visita" : "visitas"} de {duration} min · <AnimatedMoney cents={total * 100} /> no total</small>
+              <small>{times.length}/{dailyVisits} {dailyVisits === 1 ? "visita" : "visitas"} · serviços {money(servicePerVisit * times.length)} + locomoção {money(commercialPricing.travelFeeCents * times.length / 100)} · total <AnimatedMoney cents={total * 100} /></small>
             </div>
             {notice && <Notice tone="error">{notice}</Notice>}
-            <button type="button" className="bk-button" disabled={!times.length} onClick={() => goTo(3)}>
+            <button type="button" className="bk-button" disabled={times.length !== dailyVisits} onClick={() => goTo(3)}>
               Continuar <ArrowRight size={17} aria-hidden="true" />
             </button>
           </div>
@@ -706,6 +747,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
                   <div><dt>Serviços</dt><dd>{booking.serviceLabel}</dd></div>
                   <div><dt>Data</dt><dd>{formatDate(booking.appointmentDate)}</dd></div>
                   <div><dt>Horários</dt><dd>{(booking.appointmentTimes?.length ? booking.appointmentTimes : [booking.appointmentTime]).join(" · ")}</dd></div>
+                  {booking.pricing && <><div><dt>Serviços</dt><dd>{money(booking.pricing.serviceCentsPerVisit / 100)} por visita</dd></div><div><dt>Locomoção de ida e volta</dt><dd>{money(booking.pricing.travelFeeCentsPerVisit / 100)} × {booking.pricing.visits} visita(s)</dd></div></>}
                   <div><dt>Valor pago</dt><dd>{money((booking.paymentCents || booking.totalCents) / 100)}</dd></div>
                 </dl>
                 {booking.status === "payment_review" && (
@@ -720,12 +762,14 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
         )}
       </div>
 
-      {step <= 4 && (
+      {step <= 4 && mode === "avulsa" && (
         <SummaryPanel
           selected={selectedServices}
           times={times}
           date={date}
           perVisit={perVisit}
+          servicePerVisit={servicePerVisit}
+          travelFeeCents={commercialPricing.travelFeeCents}
           duration={duration}
           totalCents={total * 100}
           step={step}

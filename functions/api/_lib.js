@@ -1,3 +1,5 @@
+import { DEFAULT_TRAVEL_FEE_CENTS, PACKAGE_PRICES_CENTS, normalizeCommercialPricing } from "../../shared/commercialPricing.js";
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -7,12 +9,12 @@ export const ARCHIVED_SERVICES = new Set(["alimentacao"]);
 
 export const SERVICES = {
   viagem: { title: "Visita domiciliar", priceCents: 4900, duration: 60 },
-  pos: { title: "Pós-operatório", priceCents: 5400, duration: 60 },
-  fluido: { title: "Fluido terapia", priceCents: 2000, duration: 30 },
-  banho: { title: "Banho simples", priceCents: 2000, duration: 60 },
+  pos: { title: "Cuidados pós-operatórios", priceCents: 5400, duration: 60 },
+  fluido: { title: "Fluidoterapia", priceCents: 6000, duration: 30 },
+  banho: { title: "Banho simples", priceCents: 4000, duration: 60 },
   alimentacao: { title: "Alimentação e hidratação", priceCents: 2500, duration: 60 },
   higiene: { title: "Higiene e limpeza", priceCents: 2500, duration: 60 },
-  passeios: { title: "Passeios e atividades", priceCents: 3500, duration: 60 },
+  passeios: { title: "Passeios e atividades", priceCents: 4000, duration: 60 },
   especiais: { title: "Cuidados especiais", priceCents: 4500, duration: 60 },
 };
 
@@ -288,8 +290,34 @@ export async function configuredServiceCatalog(env) {
   return normalizeServiceCatalog(await privateSetting(env, "service_catalog"));
 }
 
+const INITIAL_COMMERCIAL_PRICE_DEFAULTS = Object.freeze({ viagem: 4900, pos: 5400, banho: 4000, passeios: 4000, fluido: 6000, especiais: 4500 });
+
+/** Retorna preços padrão sem gravar no D1; leituras públicas nunca executam migrações. */
+export async function configuredCommercialPricing(env) {
+  const stored = await privateSetting(env, "commercial_pricing");
+  if (stored) {
+    try { return normalizeCommercialPricing(JSON.parse(stored)); } catch { /* retorna os valores padrão em memória */ }
+  }
+  return normalizeCommercialPricing({ travelFeeCents: DEFAULT_TRAVEL_FEE_CENTS, packagePricesCents: PACKAGE_PRICES_CENTS });
+}
+
+/** Aplica os novos valores autorizados em memória até que a administração salve explicitamente. */
+export async function effectiveServiceCatalog(env) {
+  const catalog = await configuredServiceCatalog(env);
+  const storedPricing = await privateSetting(env, "commercial_pricing");
+  if (storedPricing) {
+    try {
+      const parsed = JSON.parse(storedPricing);
+      if (parsed && typeof parsed === "object") return catalog;
+    } catch { /* configuração ausente/inválida: usa defaults em memória */ }
+  }
+  return catalog.map((service) => Object.hasOwn(INITIAL_COMMERCIAL_PRICE_DEFAULTS, service.id)
+    ? { ...service, priceCents: INITIAL_COMMERCIAL_PRICE_DEFAULTS[service.id] }
+    : service);
+}
+
 export async function configuredServices(env) {
-  return Object.fromEntries((await configuredServiceCatalog(env))
+  return Object.fromEntries((await effectiveServiceCatalog(env))
     .filter((service) => service.active)
     .map(({ id, title, priceCents, duration }) => [id, { title, priceCents, duration }]));
 }
@@ -375,6 +403,7 @@ export function publicBooking(row) {
     code: row.code,
     customerName: row.customer_name,
     phone: row.phone,
+    pricing: (() => { try { return row.pricing_json ? JSON.parse(row.pricing_json) : null; } catch { return null; } })(),
     petName: row.pet_name,
     petType: row.pet_type,
     serviceLabel: row.service_label,
@@ -428,6 +457,7 @@ export function publicBookingSummary(row) {
     email: row.email || null,
     petProfile: (() => { try { return row.pet_profile_json ? JSON.parse(row.pet_profile_json) : null; } catch { return null; } })(),
     address: null,
+    pricing: (() => { try { return row.pricing_json ? JSON.parse(row.pricing_json) : null; } catch { return null; } })(),
   };
 }
 
@@ -509,6 +539,7 @@ export async function ensureBookingExtras(env) {
       review_invited_at: "TEXT",
       cancellation_reason: "TEXT",
       cancelled_at: "TEXT",
+      pricing_json: "TEXT",
     };
     const info = await env.DB.prepare("PRAGMA table_info(bookings)").all();
     const existing = new Set((info.results || []).map((column) => column.name));

@@ -1,18 +1,19 @@
 export type Service = { id: string; title: string; category: string; tag: string; price: number; duration: number; desc: string };
 export type Address = { cep: string; state: string; city: string; neighborhood: string; street: string; number: string; complement: string; reference: string };
-export type Hold = { token: string; expiresAt: string; holdMinutes: number; serviceLabel: string; date: string; times: string[]; totalCents: number; gatewayConfigured: boolean; provider?: string };
-export type Booking = { code: string; customerName: string; phone?: string; email?: string | null; petName: string; address?: Address | null; serviceLabel: string; appointmentDate: string; appointmentTime: string; appointmentTimes?: string[]; totalCents: number; paymentCents?: number; status: string; paymentStatus: string; token?: string; completedAt?: string | null; petProfile?: PetProfile | null };
+export type PricingSnapshot = { mode: string; serviceCentsPerVisit: number; travelFeeCentsPerVisit: number; visits: number; totalCents: number; travelRoundTrip: boolean };
+export type Hold = { token: string; expiresAt: string; holdMinutes: number; serviceLabel: string; date: string; times: string[]; totalCents: number; pricing?: PricingSnapshot | null; gatewayConfigured: boolean; provider?: string };
+export type Booking = { code: string; customerName: string; phone?: string; email?: string | null; petName: string; address?: Address | null; serviceLabel: string; appointmentDate: string; appointmentTime: string; appointmentTimes?: string[]; totalCents: number; paymentCents?: number; pricing?: { mode: string; serviceCentsPerVisit: number; travelFeeCentsPerVisit: number; visits: number; totalCents: number; travelRoundTrip: boolean } | null; status: string; paymentStatus: string; token?: string; completedAt?: string | null; petProfile?: PetProfile | null };
 export type PaymentTransaction = { id: string; provider?: string; method: string; installments: number; amountCents: number; status: string; checkoutUrl?: string | null; transactionNsu?: string | null; captureMethod?: string | null; orderNsu?: string };
 export type SavedBooking = { token: string; code: string; petName: string };
 export type Diagnosis = { title?: string; message?: string; action?: string; code?: string; status?: number };
 
 export const defaultServices: Service[] = [
   { id: "viagem", title: "Visita domiciliar", category: "Visita e companhia", tag: "Para viagens", price: 49, duration: 60, desc: "Visita domiciliar para cuidar da rotina do seu pet: carinho, água fresca, passeio e o que foi combinado com você." },
-  { id: "pos", title: "Pós-operatório", category: "Saúde e recuperação", tag: "Cuidado especial", price: 54, duration: 60, desc: "Acompanhamento atento seguindo as orientações do veterinário." },
-  { id: "fluido", title: "Fluido terapia", category: "Saúde e recuperação", tag: "Atendimento pontual", price: 30, duration: 30, desc: "Administração de fluido com técnica e calma, conforme orientação veterinária." },
+  { id: "pos", title: "Cuidados pós-operatórios", category: "Saúde e recuperação", tag: "Cuidado especial", price: 54, duration: 60, desc: "Acompanhamento atento seguindo as orientações do veterinário." },
+  { id: "fluido", title: "Fluidoterapia", category: "Saúde e recuperação", tag: "Atendimento pontual", price: 60, duration: 30, desc: "Administração de fluido com técnica e calma, conforme orientação veterinária." },
   { id: "banho", title: "Banho simples", category: "Higiene", tag: "Higiene", price: 40, duration: 60, desc: "Banho simples, com calma e atenção ao jeito de cada pet." },
-  { id: "higiene", title: "Higiene e limpeza", category: "Rotina e bem-estar", tag: "Ambiente cuidado", price: 40, duration: 60, desc: "Limpeza do ambiente, tapetes, fezes, urina e caixas de areia." },
-  { id: "passeios", title: "Passeios e atividades", category: "Atividades", tag: "Movimento", price: 35, duration: 60, desc: "Passeios combinados, exercícios e atividades adequadas ao seu pet." },
+  { id: "higiene", title: "Higiene e limpeza", category: "Rotina e bem-estar", tag: "Ambiente cuidado", price: 25, duration: 60, desc: "Limpeza do ambiente, tapetes, fezes, urina e caixas de areia." },
+  { id: "passeios", title: "Passeios e atividades", category: "Atividades", tag: "Movimento", price: 40, duration: 60, desc: "Passeios combinados, exercícios e atividades adequadas ao seu pet." },
   { id: "especiais", title: "Cuidados especiais", category: "Cuidados especiais", tag: "Atenção individual", price: 45, duration: 60, desc: "Medicamentos orientados, idosos e observação de mudanças de saúde ou comportamento." },
 ];
 

@@ -75,9 +75,9 @@ export const servicesContent: ServiceContent[] = [
   {
     id: "fluido",
     slug: "fluido-terapia",
-    metaTitle: "Fluido terapia para pets em Osasco | Diniz Sitter",
+    metaTitle: "Fluidoterapia para pets em Osasco | Diniz Sitter",
     metaDescription: "Administração de fluido terapia em casa, com técnica e calma, conforme orientação veterinária. Agende a visita em Osasco e região.",
-    h1: "Fluido terapia com técnica,",
+    h1: "Fluidoterapia com técnica,",
     h1Em: "calma e horário cumprido.",
     intro: "Pets com doença renal ou em tratamento específico podem precisar de fluido subcutâneo em dias determinados. A visita garante que a aplicação aconteça no horário, com material preparado e o animal em um ambiente tranquilo.",
     includes: [

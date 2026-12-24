@@ -16,13 +16,13 @@ export const SERVICE_SEO = {
   "pos-operatorio": {
     title: "Cuidados pós-operatórios para pets em Osasco | Diniz Sitter",
     description: "Acompanhamento pós-operatório em casa: medicação, repouso, observação de sinais e atualizações para o tutor. Pet sitter com formação em Auxiliar Veterinária.",
-    name: "Pós-operatório",
+    name: "Cuidados pós-operatórios",
     intro: "Repouso, medicação no horário e atenção a qualquer mudança, seguindo as orientações do veterinário.",
   },
   "fluido-terapia": {
-    title: "Fluido terapia para pets em Osasco | Diniz Sitter",
+    title: "Fluidoterapia para pets em Osasco | Diniz Sitter",
     description: "Administração de fluido terapia em casa, com técnica e calma, conforme orientação veterinária. Agende a visita em Osasco e região.",
-    name: "Fluido terapia",
+    name: "Fluidoterapia",
     intro: "Aplicação de fluido subcutâneo no horário prescrito, com material conferido e o pet em ambiente tranquilo.",
   },
   "banho-simples": {
