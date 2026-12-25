@@ -122,3 +122,24 @@ footer{gap:14px;flex-wrap:wrap;font-size:12px}
 .bk-package-quote-state small{font-size:9px;color:var(--green);font-weight:700}
 .bk-package-included{margin:8px 0 10px}
 @media(max-width:560px){.bk-package-financial-head{align-items:flex-start;flex-direction:column;gap:7px}.bk-package-grand-total{align-items:flex-start}.bk-package-grand-total strong{font-size:21px}.bk-package-payment-next{align-items:flex-start;flex-direction:column}.bk-package-payment-methods{align-self:flex-start}}
+
+
+/* Seleção de datas específicas em pacotes semanais e mensais. */
+.bk-package-request input[type=date]{width:100%;border:1px solid var(--line);border-radius:8px;padding:11px;background:#fff;color:var(--ink);font-size:12px}
+.bk-package-date-picker{border:1px solid #eadbd7;border-radius:13px;background:#fff;padding:14px;margin:5px 0 9px}
+.bk-package-date-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+.bk-package-date-heading>span{display:flex;flex-direction:column;gap:4px}
+.bk-package-date-heading>span>b{font-size:11px;color:var(--ink)}
+.bk-package-date-heading>span>small{font-size:9px;line-height:1.5;color:var(--muted)}
+.bk-package-date-actions{display:flex;flex-shrink:0;gap:6px}
+.bk-package-date-actions button{border:1px solid #eadbd7;border-radius:7px;background:#fff;padding:7px 9px;color:var(--wine);font-size:9px;font-weight:700}
+.bk-package-date-actions button:disabled{opacity:.45;cursor:not-allowed}
+.bk-package-date-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.bk-package-day{display:flex;min-width:0;min-height:51px;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:1px solid #eadbd7;border-radius:9px;background:#fff;color:var(--ink);transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+.bk-package-day small{font-size:9px;line-height:1;color:var(--muted);text-transform:capitalize}
+.bk-package-day b{font-size:11px;line-height:1.1}
+.bk-package-day.is-selected{border-color:var(--wine);background:#7b334b;color:#fff;box-shadow:inset 0 0 0 1px var(--wine)}
+.bk-package-day.is-selected small{color:rgba(255,255,255,.82)}
+.bk-package-date-count{margin:11px 0 0;font-size:9px;line-height:1.5;color:var(--muted);text-align:center}
+@media(max-width:700px){.bk-package-date-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:560px){.bk-package-date-picker{padding:11px}.bk-package-date-heading{flex-direction:column}.bk-package-date-actions{width:100%}.bk-package-date-actions button{flex:1}.bk-package-date-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.bk-package-day{min-height:48px}}
