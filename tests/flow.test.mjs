@@ -41,6 +41,11 @@ function freshEnv() {
 
 const ctx = { waitUntil(promise) { Promise.resolve(promise).catch(() => {}); } };
 const tomorrow = () => new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+const nextWeekday = () => {
+  const date = new Date(Date.now() + 86400000);
+  while (date.getDay() === 0 || date.getDay() === 6) date.setDate(date.getDate() + 1);
+  return date.toISOString().slice(0, 10);
+};
 
 beforeEach(() => {
   fetchCalls = [];
@@ -124,14 +129,15 @@ test("reserva cria hold, link único na InfinitePay e confirma só após payment
 });
 
 test("avulso cobra locomoção uma vez por cada visita, não por serviço", async () => {
-  const twoVisits = await book({ times: ["10:00", "14:00"] });
+  const date = nextWeekday();
+  const twoVisits = await book({ date, times: ["10:00", "14:00"] });
   assert.equal(twoVisits.response.status, 201);
   assert.equal(twoVisits.data.hold.totalCents, 19800);
   assert.equal(twoVisits.data.hold.pricing.serviceCentsPerVisit, 4900);
   assert.equal(twoVisits.data.hold.pricing.travelFeeCentsPerVisit, 5000);
   assert.equal(twoVisits.data.hold.pricing.visits, 2);
 
-  const combined = await book({ services: ["viagem", "fluido"], times: ["16:00"] });
+  const combined = await book({ date, services: ["viagem", "fluido"], times: ["16:00"] });
   assert.equal(combined.response.status, 201);
   assert.equal(combined.data.hold.totalCents, 15900);
   assert.equal(combined.data.hold.pricing.serviceCentsPerVisit, 10900);

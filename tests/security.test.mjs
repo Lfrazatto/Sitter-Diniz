@@ -39,6 +39,11 @@ const tomorrow = () => {
   while (date.getDay() === 0) date.setDate(date.getDate() + 1); // agenda não abre aos domingos
   return date.toISOString().slice(0, 10);
 };
+const nextWeekday = () => {
+  const date = new Date(Date.now() + 86400000);
+  while (date.getDay() === 0 || date.getDay() === 6) date.setDate(date.getDate() + 1);
+  return date.toISOString().slice(0, 10);
+};
 
 beforeEach(() => {
   db = new DatabaseSync(":memory:");
@@ -157,7 +162,7 @@ test("reserva em horário ocupado responde 409 com o horário em conflito", asyn
 });
 
 test("horário fora do expediente e data muito distante são recusados", async () => {
-  const late = await book({ times: ["23:00"] });
+  const late = await book({ date: nextWeekday(), times: ["23:00"] });
   assert.equal(late.response.status, 400);
   assert.match(late.data.error, /08:00 às 20:00/);
   const far = await book({ date: new Date(Date.now() + 200 * 86400000).toISOString().slice(0, 10) });

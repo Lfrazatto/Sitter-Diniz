@@ -194,7 +194,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
     }
     const count = weeks * 7 * dailyVisits;
     const message = dailyVisits === 2
-      ? `Oi, Mariana! Quero solicitar o pacote de ${weeks} ${weeks === 1 ? "semana" : "semanas"} de ${service.title}, com 2 visitas por dia (${count} visitas no total), no valor de ${money(packagePriceCents / 100)}. Sei que a locomoção de ida e volta está inclusa. Quero combinar as datas e horários antes de confirmar. Meu pet: [nome]. Endereço/bairro: [informar].`
+      ? `Oi, Mariana! Quero solicitar o plano de ${service.title} por ${weeks} ${weeks === 1 ? "semana" : "semanas"}, com 2 visitas por dia (${weeks * 7} dias; ${count} visitas no total).\n\nValor integral do plano: ${money(packagePriceCents / 100)}.\nLocomoção de ida e volta: inclusa, sem adicional.\n\nQuero combinar as datas e os horários com você antes de confirmar. Depois dessa confirmação, combinamos o pagamento. Entendi que este pedido não faz cobrança agora e que visitas extras podem alterar o valor.\n\nMeu pet: [nome]. Endereço/bairro: [informar].`
       : `Oi, Mariana! Gostaria de um orçamento para ${service.title} por ${weeks} ${weeks === 1 ? "semana" : "semanas"}, com ${dailyVisits} ${dailyVisits === 1 ? "visita" : "visitas"} por dia (${count} visitas no período). Entendi que essa frequência não está coberta pelo preço fixo do pacote e que visitas extras alteram o valor. Por favor, confirme o orçamento e a locomoção antes de qualquer confirmação. Meu pet: [nome]. Endereço/bairro: [informar].`;
     window.open(`https://wa.me/5511933753207?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
   }
@@ -436,6 +436,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
   const expired = remaining === "expirado";
   const latestStatus = paymentTransaction?.status || "";
   const packagePriceCents = commercialPricing.packagePricesCents[packageService]?.[packageWeeks - 1];
+  const packagePriceAvailable = Number.isSafeInteger(packagePriceCents) && packagePriceCents >= 0;
   const methodLabel = (method: string) => method === "PIX" ? "Pix" : "Cartão de crédito";
 
   return <section id="agendamento" className="booking-section section-pad">
@@ -470,10 +471,25 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
               <label>Serviço do pacote<select value={packageService} onChange={event => setPackageService(event.target.value)}>{["viagem", "pos", "passeios", "fluido", "especiais"].map(id => { const item = services.find(service => service.id === id); return item ? <option key={id} value={id}>{item.title}</option> : null; })}</select></label>
               <label>Período<select value={packageWeeks} onChange={event => setPackageWeeks(Number(event.target.value))}>{[1, 2, 3, 4].map(weeks => <option key={weeks} value={weeks}>{weeks} {weeks === 1 ? "semana" : "semanas"} · {weeks * 7} dias</option>)}</select></label>
               <label>Quantas visitas por dia?<select value={dailyVisits} onChange={event => setDailyVisits(Number(event.target.value))}>{[1, 2, 3, 4, 5, 6].map(count => <option key={count} value={count}>{count} {count === 1 ? "visita" : "visitas"} por dia</option>)}</select></label>
-              {dailyVisits === 2 ? <div className="bk-package-total"><span><b>Valor total do pacote</b><small>2 visitas/dia · {packageWeeks * 7} dias · {packageWeeks * 14} visitas</small></span><strong>{money((packagePriceCents || 0) / 100)}</strong></div> : <Notice>O valor fixo informado cobre 2 visitas por dia. Para {dailyVisits} visitas diárias ({packageWeeks * 7 * dailyVisits} visitas no período), solicite um orçamento: não calcularemos um preço sem confirmação.</Notice>}
-              <p className="bk-package-included"><b>LOCOMOÇÃO INCLUSA</b><br />Ida e volta da profissional para as visitas previstas, sem taxa adicional. Os horários serão combinados com a Mariana antes de confirmar; este pedido não bloqueia horários nem inicia pagamento. Visitas extras alteram o preço do pacote e serão orçadas separadamente.</p>
+              {dailyVisits === 2 && packagePriceAvailable ? <section className="bk-package-financial" aria-label="Resumo do valor e pagamento do pacote">
+                <div className="bk-package-financial-head"><span>RESUMO DO PLANO</span><b>Valor final da tabela</b></div>
+                <dl className="bk-package-breakdown">
+                  <div><dt>Serviço</dt><dd>{services.find(item => item.id === packageService)?.title || packageService}</dd></div>
+                  <div><dt>Período contratado</dt><dd>{packageWeeks} {packageWeeks === 1 ? "semana" : "semanas"} · {packageWeeks * 7} dias</dd></div>
+                  <div><dt>Frequência</dt><dd>2 visitas por dia</dd></div>
+                  <div><dt>Total previsto</dt><dd>{packageWeeks * 14} visitas</dd></div>
+                  <div className="bk-package-breakdown-price"><dt>Valor do pacote</dt><dd>{money(packagePriceCents / 100)}</dd></div>
+                  <div className="bk-package-breakdown-travel"><dt>Locomoção adicional</dt><dd><b>{money(0)}</b><small>Ida e volta inclusas</small></dd></div>
+                </dl>
+                <div className="bk-package-grand-total"><span><b>Total do plano</b><small>Este é o valor integral previsto para o período selecionado.</small></span><strong>{money(packagePriceCents / 100)}</strong></div>
+                <div className="bk-package-payment-next">
+                  <div><b>Pagamento após combinar os horários</b><p>A Mariana confirma as datas e os horários com você primeiro. Depois, envia a forma segura de pagamento. Nenhuma cobrança é iniciada neste pedido.</p></div>
+                  <div className="bk-package-payment-methods" aria-label="Formas de pagamento disponíveis"><span><QrCode size={15} aria-hidden="true" /> Pix</span><span><CreditCard size={15} aria-hidden="true" /> Cartão</span></div>
+                </div>
+              </section> : <div className="bk-package-quote-state"><b>Orçamento personalizado</b><p>O preço fixo da tabela cobre 2 visitas por dia. Para {dailyVisits} {dailyVisits === 1 ? "visita" : "visitas"} diárias ({packageWeeks * 7 * dailyVisits} visitas no período), a Mariana precisa confirmar o valor antes do pagamento. Não calcularemos cobranças estimadas.</p><small>Sem cobrança agora · locomoção das visitas previstas inclusa; visitas extras serão orçadas separadamente.</small></div>}
+              <p className="bk-package-included"><b>LOCOMOÇÃO INCLUSA · R$ 0,00 ADICIONAL</b><br />Os valores da tabela já incluem ida e volta para as visitas previstas no plano. Não somamos a taxa avulsa de locomoção aos pacotes. Datas e horários são combinados com a Mariana antes do pagamento; visitas extras alteram o valor e precisam de orçamento.</p>
               {notice && <Notice tone="error">{notice}</Notice>}
-              <button type="button" className="bk-button" onClick={requestPackageQuote}><MessageCircle size={17} aria-hidden="true" /> {dailyVisits === 2 ? "Solicitar pacote e combinar horários" : "Pedir orçamento no WhatsApp"}</button>
+              <button type="button" className="bk-button" onClick={requestPackageQuote}><MessageCircle size={17} aria-hidden="true" /> {dailyVisits === 2 && packagePriceAvailable ? "Solicitar plano e combinar horários" : "Pedir orçamento no WhatsApp"}</button>
             </div> : <>
               <div className="bk-body-head"><b>O que o seu pet precisa?</b><small>Combine quantos serviços quiser — a locomoção é cobrada uma vez por visita.</small></div>
               <div className="bk-services">{services.map(service => <ServiceCard key={service.id} service={service} selected={selected.includes(service.id)} onToggle={() => toggleService(service.id)} />)}</div>
