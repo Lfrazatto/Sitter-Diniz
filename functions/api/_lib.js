@@ -350,6 +350,44 @@ export function bookingTimes(row) {
   return row.appointment_time ? [row.appointment_time] : [];
 }
 
+const MAX_BOOKABLE_DURATION_MINUTES = 120;
+
+/** Duração das reservas já gravadas; IDs desconhecidos usam o máximo aceito, para não prometer capacidade incerta. */
+export function bookingDurationMinutes(row, services = {}) {
+  let ids;
+  try { ids = JSON.parse(row?.services_json || "[]"); } catch { ids = null; }
+  if (!Array.isArray(ids) || !ids.length) return MAX_BOOKABLE_DURATION_MINUTES;
+  const durations = ids.map((id) => Number(services[String(id)]?.duration));
+  if (durations.some((duration) => ![30, 60, 90, 120].includes(duration))) return MAX_BOOKABLE_DURATION_MINUTES;
+  return Math.max(...durations);
+}
+
+function minutesFromTime(value) {
+  if (!/^\d{2}:\d{2}$/.test(String(value || ""))) return null;
+  const [hours, minutes] = String(value).split(":").map(Number);
+  if (hours > 23 || minutes > 59) return null;
+  return hours * 60 + minutes;
+}
+
+export function visitIntervalsOverlap(firstTime, firstDuration, secondTime, secondDuration) {
+  const firstStart = minutesFromTime(firstTime);
+  const secondStart = minutesFromTime(secondTime);
+  if (firstStart === null || secondStart === null) return false;
+  return firstStart < secondStart + secondDuration && secondStart < firstStart + firstDuration;
+}
+
+/** Retorna inícios conflitantes por sobreposição entre visitas, inclusive dentro do mesmo pedido. */
+export function conflictingVisitTimes(times, durationMinutes, busyAppointments = []) {
+  const conflicts = new Set();
+  const duration = [30, 60, 90, 120].includes(Number(durationMinutes)) ? Number(durationMinutes) : MAX_BOOKABLE_DURATION_MINUTES;
+  const candidates = (Array.isArray(times) ? times : []).map(String).sort();
+  candidates.forEach((time, index) => {
+    if (candidates.slice(0, index).some((previous) => visitIntervalsOverlap(time, duration, previous, duration))) conflicts.add(time);
+    if (busyAppointments.some((busy) => visitIntervalsOverlap(time, duration, busy.time, busy.duration))) conflicts.add(time);
+  });
+  return [...conflicts].sort();
+}
+
 /** Um horário bloqueia outro cliente quando já foi pago/confirmado ou enquanto a pré-reserva está válida. */
 export function blocksSlot(row, at = Date.now()) {
   if (!row) return false;
@@ -376,6 +414,36 @@ export async function busyTimesForDate(env, date) {
   return busy;
 }
 
+export async function busyTimesForDateRange(env, from, to) {
+  const result = await env.DB.prepare("SELECT appointment_date, appointment_time, appointment_times_json, status, payment_status, hold_expires_at FROM bookings WHERE appointment_date >= ?1 AND appointment_date <= ?2").bind(from, to).all();
+  const busyByDate = new Map();
+  const at = Date.now();
+  for (const row of result.results || []) {
+    if (!blocksSlot(row, at)) continue;
+    const date = String(row.appointment_date || "");
+    if (!date) continue;
+    if (!busyByDate.has(date)) busyByDate.set(date, new Set());
+    for (const time of bookingTimes(row)) busyByDate.get(date).add(time);
+  }
+  return busyByDate;
+}
+
+/** Consultas de capacidade: devolve intervalos de reservas ocupadas sem expor dados pessoais. */
+export async function busyAppointmentsForDateRange(env, from, to, services = {}) {
+  const result = await env.DB.prepare("SELECT appointment_date, appointment_time, appointment_times_json, services_json, status, payment_status, hold_expires_at FROM bookings WHERE appointment_date >= ?1 AND appointment_date <= ?2").bind(from, to).all();
+  const busyByDate = new Map();
+  const at = Date.now();
+  for (const row of result.results || []) {
+    if (!blocksSlot(row, at)) continue;
+    const date = String(row.appointment_date || "");
+    if (!date) continue;
+    if (!busyByDate.has(date)) busyByDate.set(date, []);
+    const duration = bookingDurationMinutes(row, services);
+    for (const time of bookingTimes(row)) busyByDate.get(date).push({ time, duration });
+  }
+  return busyByDate;
+}
+
 /**
  * Confirma a reserva somente depois do pagamento aprovado.
  * Se outro cliente já tiver ocupado o mesmo horário, a reserva fica em análise para estorno manual.
@@ -386,8 +454,11 @@ export async function confirmBooking(env, code, { paid = true } = {}) {
   if (row.status === "confirmed") return row;
   if (row.status === "cancelled") return row;
   const times = bookingTimes(row);
-  const others = await env.DB.prepare("SELECT code, appointment_time, appointment_times_json, status, payment_status, hold_expires_at FROM bookings WHERE appointment_date = ?1 AND code <> ?2").bind(row.appointment_date, row.code).all();
-  const conflict = (others.results || []).find((other) => blocksSlot(other) && bookingTimes(other).some((time) => times.includes(time)));
+  const services = await configuredServices(env);
+  const duration = bookingDurationMinutes(row, services);
+  const others = await env.DB.prepare("SELECT code, appointment_time, appointment_times_json, services_json, status, payment_status, hold_expires_at FROM bookings WHERE appointment_date = ?1 AND code <> ?2").bind(row.appointment_date, row.code).all();
+  const busy = (others.results || []).filter((other) => blocksSlot(other)).flatMap((other) => bookingTimes(other).map((time) => ({ time, duration: bookingDurationMinutes(other, services) })));
+  const conflict = conflictingVisitTimes(times, duration, busy).length > 0;
   const status = conflict ? "payment_review" : "confirmed";
   const updatedAt = now();
   await env.DB.prepare("UPDATE bookings SET status = ?1, payment_status = ?2, paid_at = CASE WHEN ?2 = 'paid' THEN COALESCE(paid_at, ?3) ELSE paid_at END, hold_expires_at = NULL, updated_at = ?3 WHERE code = ?4")

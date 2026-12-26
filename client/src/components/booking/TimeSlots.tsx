@@ -2,9 +2,9 @@ import { useState } from "react";
 import { Clock3 } from "lucide-react";
 import { maxTimes } from "@/lib/booking";
 
-type Props = { value: string[]; slots: string[]; closed?: boolean; booked: string[]; loading: boolean; onChange: (time: string) => void; onClear: () => void };
+type Props = { value: string[]; slots: string[]; closed?: boolean; booked: string[]; loading: boolean; error?: string; onChange: (time: string) => void; onClear: () => void };
 
-export default function TimeSlots({ value, slots, closed, booked, loading, onChange, onClear }: Props) {
+export default function TimeSlots({ value, slots, closed, booked, loading, error, onChange, onClear }: Props) {
   const [warning, setWarning] = useState("");
 
   const handle = (time: string) => {
@@ -23,14 +23,16 @@ export default function TimeSlots({ value, slots, closed, booked, loading, onCha
       <div className="bk-slots-head">
         <div>
           <b><Clock3 size={15} aria-hidden="true" /> Horários do dia</b>
-          <small>{loading ? "Consultando a agenda..." : `${free} horários livres · escolha até ${maxTimes}`}</small>
+          <small>{loading ? "Consultando a agenda..." : error ? "Disponibilidade não confirmada" : `${free} horários livres · escolha até ${maxTimes}`}</small>
         </div>
         <div className="bk-slots-counter" aria-live="polite">
           <span>{value.length}/{maxTimes}</span>
           {value.length > 0 && <button type="button" onClick={() => { setWarning(""); onClear(); }}>Limpar</button>}
         </div>
       </div>
-      {closed ? (
+      {error ? (
+        <p className="bk-notice error" role="alert">{error}</p>
+      ) : closed ? (
         <p className="bk-notice" role="status">Domingo é nosso dia de descanso. Escolha outra data.</p>
       ) : loading ? (
         <div className="bk-slots-skeleton" aria-hidden="true">
@@ -57,13 +59,13 @@ export default function TimeSlots({ value, slots, closed, booked, loading, onCha
           })}
         </div>
       )}
-      {!closed && <div className="bk-legend" aria-hidden="true">
+      {!closed && !error && <div className="bk-legend" aria-hidden="true">
         <span><i className="is-free" /> Disponível</span>
         <span><i className="is-chosen" /> Selecionado</span>
         <span><i className="is-busy" /> Reservado</span>
       </div>}
       {warning && <p className="bk-notice error" role="alert">{warning}</p>}
-      {!closed && !loading && free === 0 && <p className="bk-notice" role="status">Todos os horários deste dia já estão reservados. Escolha outra data.</p>}
+      {!closed && !error && !loading && free === 0 && <p className="bk-notice" role="status">Todos os horários deste dia já estão reservados. Escolha outra data.</p>}
     </div>
   );
 }

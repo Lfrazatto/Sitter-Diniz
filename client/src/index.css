@@ -143,3 +143,7 @@ footer{gap:14px;flex-wrap:wrap;font-size:12px}
 .bk-package-date-count{margin:11px 0 0;font-size:9px;line-height:1.5;color:var(--muted);text-align:center}
 @media(max-width:700px){.bk-package-date-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media(max-width:560px){.bk-package-date-picker{padding:11px}.bk-package-date-heading{flex-direction:column}.bk-package-date-actions{width:100%}.bk-package-date-actions button{flex:1}.bk-package-date-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.bk-package-day{min-height:48px}}
+
+.bk-package-day.is-unavailable{background:#f7f3f1;color:#aaa;border-style:dashed;cursor:not-allowed}
+.bk-package-day.is-unavailable small{color:#aaa}
+.bk-cal-day.is-unavailable:disabled{background:#f7f3f1;color:#b6aaa6;border-style:dashed;cursor:not-allowed}

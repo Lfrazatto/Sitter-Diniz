@@ -111,7 +111,7 @@ export const neighborhoods: Neighborhood[] = [
       "Toda reserva é confirmada por e-mail e fica disponível em Minhas reservas, com código para consulta e possibilidade de cancelamento.",
     ],
     faq: [
-      { question: "Qual o horário de atendimento na Bela Vista?", answer: "Segunda a sexta, das 8h às 20h, e sábado, das 8h às 15h. Domingo é fechado." },
+      { question: "Qual o horário de atendimento na Bela Vista?", answer: "Avulsos: segunda a sexta, das 8h às 20h, e sábado, das 8h às 15h; não há atendimento avulso aos domingos. Pacotes podem incluir domingo, das 8h às 15h, conforme disponibilidade." },
       { question: "Posso cancelar uma reserva?", answer: "Sim, pelo link de Minhas reservas, com o código e o e-mail usados no agendamento." },
       { question: "O pagamento é feito antes da visita?", answer: "Sim, no checkout da InfinitePay, com Pix ou cartão; a reserva é confirmada após a validação do pagamento." },
     ],

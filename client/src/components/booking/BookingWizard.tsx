@@ -8,9 +8,9 @@ import TimeSlots from "./TimeSlots";
 import AnimatedMoney from "./AnimatedMoney";
 import { Field, Notice, StatusPanel } from "./ui";
 import {
-  defaultServices, fetchAvailability, formatDate, formatDateLong, maskCep, maskPhone, maxBookingDate, money, nextOpenDate, paymentStatusText,
+  defaultServices, fetchAvailability, fetchAvailabilityRange, formatDate, formatDateLong, maskCep, maskPhone, maxBookingDate, money, nextOpenDate, paymentStatusText,
   emptyPetProfile, loadPetProfile, readApiResponse, rememberSavedBooking, savePetProfile, slotsForDate, tomorrow,
-  type Address, type Booking, type Diagnosis, type Hold, type PaymentTransaction, type PetProfile, type Service,
+  type Address, type AvailabilityDay, type Booking, type Diagnosis, type Hold, type PaymentTransaction, type PetProfile, type Service,
 } from "@/lib/booking";
 import { track } from "@/lib/analytics";
 import { catalogForPrices } from "@/lib/catalog";
@@ -21,6 +21,7 @@ const stepShort = ["Serviços", "Data e horários", "Seus dados", "Pagamento"];
 
 type FormState = { customerName: string; phone: string; email: string; petName: string; petType: string; otherPetType: string; address: Address };
 type Errors = Partial<Record<"customerName" | "phone" | "email" | "petName" | "petType" | "cep" | "state" | "city" | "neighborhood" | "street" | "number", string>>;
+type PackageAvailabilityStatus = "idle" | "loading" | "ready" | "error";
 
 const emptyAddress: Address = { cep: "", state: "", city: "", neighborhood: "", street: "", number: "", complement: "", reference: "" };
 const emptyForm: FormState = { customerName: "", phone: "", email: "", petName: "", petType: "Cães", otherPetType: "", address: emptyAddress };
@@ -47,6 +48,13 @@ function packageWeekdayLabel(isoDate: string) {
   return new Intl.DateTimeFormat("pt-BR", { weekday: "short", timeZone: "UTC" }).format(new Date(`${isoDate}T12:00:00.000Z`)).replace(/\.$/, "");
 }
 
+function visitTimesOverlap(first: string, second: string, duration: number) {
+  const minutes = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+  const firstStart = minutes(first);
+  const secondStart = minutes(second);
+  return firstStart < secondStart + duration && secondStart < firstStart + duration;
+}
+
 export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
   const initialParams = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
   const initialPackageService = initialParams.get("service") || "viagem";
@@ -61,6 +69,8 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
   const [packageWeeks, setPackageWeeks] = useState(initialPackageWeeks);
   const [packageStartDate, setPackageStartDate] = useState(initialPackageStartDate);
   const [packageDates, setPackageDates] = useState<string[]>(() => buildPackageDateRange(initialPackageStartDate, initialPackageWeeks));
+  const [packageAvailability, setPackageAvailability] = useState<Record<string, AvailabilityDay>>({});
+  const [packageAvailabilityStatus, setPackageAvailabilityStatus] = useState<PackageAvailabilityStatus>("idle");
   const [dailyVisits, setDailyVisits] = useState(initialParams.get("mode") === "package" && initialPackageAllowed ? 2 : 1);
   const [date, setDate] = useState(() => nextOpenDate(tomorrow()));
   const [times, setTimes] = useState<string[]>(() => {
@@ -71,6 +81,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
   const [closed, setClosed] = useState(false);
   const [bookedTimes, setBookedTimes] = useState<string[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(true);
+  const [slotsError, setSlotsError] = useState("");
   const [step, setStep] = useState(1);
   const [notice, setNotice] = useState("");
   const [form, setForm] = useState<FormState>(emptyForm);
@@ -96,6 +107,9 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
   const packageEndDate = packagePeriodDates[packagePeriodDates.length - 1] || packageStartDate;
   const packageLatestStartDate = addIsoDays(maxDate, -(packageWeeks * 7 - 1));
   const selectedPackageDates = useMemo(() => packagePeriodDates.filter(day => packageDates.includes(day)), [packagePeriodDates, packageDates]);
+  const packageDuration = services.find(service => service.id === packageService)?.duration || 60;
+  const packageEligibleDates = useMemo(() => packagePeriodDates.filter(day => slotsForDate(day, packageDuration, { packageSundays: true }).length >= dailyVisits), [packagePeriodDates, packageDuration, dailyVisits]);
+  const packageAvailableDates = useMemo(() => packageEligibleDates.filter(day => packageAvailability[day]?.available), [packageEligibleDates, packageAvailability]);
 
   useEffect(() => {
     fetch("/api/settings")
@@ -182,17 +196,18 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
   const selectedServices = useMemo(() => services.filter(service => selected.includes(service.id)), [services, selected]);
   const servicePerVisit = useMemo(() => selectedServices.reduce((sum, service) => sum + service.price, 0), [selectedServices]);
   const perVisit = servicePerVisit + commercialPricing.travelFeeCents / 100;
-  const duration = useMemo(() => selectedServices.reduce((sum, service) => sum + service.duration, 0), [selectedServices]);
+  const duration = useMemo(() => selectedServices.length ? Math.max(...selectedServices.map(service => service.duration)) : 60, [selectedServices]);
   useEffect(() => {
     let active = true;
     setSlotsLoading(true);
+    setSlotsError("");
     fetchAvailability(date, duration)
       .then(data => {
         if (!active) return;
         setSlots(data.slots);
         setClosed(data.closed);
         setBookedTimes(data.bookedTimes);
-        setTimes(current => current.filter(time => data.slots.includes(time) && !data.bookedTimes.includes(time)));
+        setTimes(current => current.filter((time, index) => data.slots.includes(time) && !data.bookedTimes.includes(time) && !current.slice(0, index).some(previous => visitTimesOverlap(previous, time, duration))));
         if (data.closed) {
           setNotice("Domingo é nosso dia de descanso. Escolha outra data.");
           setDate(current => current === date ? nextOpenDate(date) : current);
@@ -200,20 +215,42 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
       })
       .catch(() => {
         if (!active) return;
-        const fallback = slotsForDate(date, duration);
-        setSlots(fallback);
-        setClosed(fallback.length === 0);
+        setSlots([]);
+        setClosed(false);
         setBookedTimes([]);
+        setTimes([]);
+        setSlotsError("Não foi possível consultar a agenda. Os horários não serão exibidos até a consulta funcionar.");
       })
       .finally(() => { if (active) setSlotsLoading(false); });
     return () => { active = false; };
   }, [date, duration]);
 
+  useEffect(() => {
+    if (mode !== "pacote") return;
+    const controller = new AbortController();
+    setPackageAvailabilityStatus("loading");
+    setPackageAvailability({});
+    fetchAvailabilityRange(packageStartDate, packageEndDate, packageDuration, dailyVisits, { signal: controller.signal, packageSchedule: true })
+      .then(result => {
+        const byDate = Object.fromEntries(result.days.map(day => [day.date, day]));
+        setPackageAvailability(byDate);
+        setPackageDates(current => current.filter(day => byDate[day]?.available));
+        setPackageAvailabilityStatus("ready");
+      })
+      .catch(error => {
+        if ((error as Error)?.name === "AbortError") return;
+        setPackageAvailability({});
+        setPackageDates([]);
+        setPackageAvailabilityStatus("error");
+      });
+    return () => controller.abort();
+  }, [mode, packageStartDate, packageEndDate, packageDuration, dailyVisits]);
+
   const visits = Math.max(1, times.length);
   const total = perVisit * visits;
 
   function changePackageWeeks(nextWeeks: number) {
-    const hadFullCoverage = selectedPackageDates.length === packagePeriodDates.length;
+    const hadFullCoverage = packageFullCoverage;
     const nextRange = buildPackageDateRange(packageStartDate, nextWeeks);
     setPackageWeeks(nextWeeks);
     setPackageDates(current => hadFullCoverage ? nextRange : current.filter(day => nextRange.includes(day)));
@@ -228,11 +265,16 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
   }
 
   function togglePackageDate(day: string) {
+    if (packageAvailabilityStatus !== "ready" || !packageAvailability[day]?.available) return;
     setNotice("");
     setPackageDates(current => current.includes(day) ? current.filter(item => item !== day) : [...current, day].sort());
   }
 
   function requestPackageQuote() {
+    if (packageAvailabilityStatus !== "ready" || selectedPackageDates.some(day => !packageAvailability[day]?.available)) {
+      setNotice("A disponibilidade deste período ainda não foi confirmada. Aguarde a consulta ou tente novamente.");
+      return;
+    }
     const service = services.find(item => item.id === packageService);
     if (!service) return;
     const weeks = Math.min(4, Math.max(1, packageWeeks));
@@ -249,8 +291,8 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
     const dates = selectedPackageDates.map(formatPackageDate).join(", ");
     const period = `${formatPackageDate(packageStartDate)} a ${formatPackageDate(packageEndDate)}`;
     const message = packageFixedPriceAvailable
-      ? `Oi, Mariana! Quero solicitar o pacote de ${service.title} por ${weeks} ${weeks === 1 ? "semana" : "semanas"}.\nPeríodo: ${period}.\nDatas selecionadas (${selectedPackageDates.length}): ${dates}.\nFrequência: 2 visitas em cada data (${count} visitas no total).\n\nValor integral da tabela: ${money(packagePriceCents / 100)}.\nLocomoção de ida e volta inclusa, sem adicional.\n\nQuero combinar os horários com você antes de confirmar. Depois combinamos o pagamento; este pedido não inicia nenhuma cobrança. Meu pet: [nome]. Endereço/bairro: [informar].`
-      : `Oi, Mariana! Quero pedir um orçamento para ${service.title} por ${weeks} ${weeks === 1 ? "semana" : "semanas"}.\nPeríodo: ${period}.\nDatas que desejo (${selectedPackageDates.length} de ${weeks * 7} dias): ${dates}.\nFrequência: ${dailyVisits} ${dailyVisits === 1 ? "visita" : "visitas"} em cada data (${count} visitas no total).\n\nEntendi que o preço fixo da tabela cobre 2 visitas por dia em todos os dias do período, e que essa seleção precisa de orçamento personalizado. Por favor, confirme o valor total do pacote com a locomoção inclusa, sem somar a taxa avulsa, e os horários antes de qualquer confirmação ou pagamento. Este pedido não inicia cobrança. Meu pet: [nome]. Endereço/bairro: [informar].`;
+      ? `Oi, Mariana! Quero solicitar o pacote de ${service.title} por ${weeks} ${weeks === 1 ? "semana" : "semanas"}.\nPeríodo: ${period}.\nDatas selecionadas (${selectedPackageDates.length}): ${dates}.\nFrequência: 2 visitas em cada data (${count} visitas no total).\n\nValor da tabela: ${money(packagePriceCents / 100)}.\nLocomoção de ida e volta inclusa, sem adicional.\n\nQuero combinar os horários com você antes de confirmar. Depois combinamos o pagamento; este pedido não inicia nenhuma cobrança. Meu pet: [nome]. Endereço/bairro: [informar].`
+      : `Oi, Mariana! Quero pedir um orçamento para ${service.title} por ${weeks} ${weeks === 1 ? "semana" : "semanas"}.\nPeríodo: ${period}.\nDatas que desejo (${selectedPackageDates.length} de ${packageAvailableDates.length} datas com capacidade): ${dates}.\nFrequência: ${dailyVisits} ${dailyVisits === 1 ? "visita" : "visitas"} em cada data (${count} visitas no total).\n\nEntendi que o valor fixo depende de 2 visitas por dia em todas as datas atendíveis do período. Esta seleção precisa de orçamento personalizado. Por favor, confirme o valor total com a locomoção inclusa, sem somar a taxa avulsa, e os horários antes de qualquer confirmação ou pagamento. Este pedido não inicia cobrança. Meu pet: [nome]. Endereço/bairro: [informar].`;
     window.open(`https://wa.me/5511933753207?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
   }
 
@@ -336,6 +378,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
 
   const toggleTime = (value: string) => {
     setNotice("");
+    if (!times.includes(value) && times.some(time => visitTimesOverlap(time, value, duration))) { setNotice("Os horários escolhidos se sobrepõem considerando a duração do serviço. Selecione outro início."); return; }
     if (!times.includes(value) && times.length >= dailyVisits) { setNotice(`Você escolheu ${dailyVisits} ${dailyVisits === 1 ? "visita" : "visitas"} por dia. Selecione exatamente essa quantidade de horários.`); return; }
     setTimes(current => current.includes(value) ? current.filter(item => item !== value) : [...current, value].sort());
   };
@@ -492,7 +535,11 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
   const latestStatus = paymentTransaction?.status || "";
   const packagePriceCents = commercialPricing.packagePricesCents[packageService]?.[packageWeeks - 1];
   const packagePriceAvailable = Number.isSafeInteger(packagePriceCents) && packagePriceCents >= 0;
-  const packageFullCoverage = selectedPackageDates.length === packagePeriodDates.length;
+  const packageFullCoverage = packageAvailabilityStatus === "ready"
+    && packageEligibleDates.length > 0
+    && packageAvailableDates.length === packageEligibleDates.length
+    && selectedPackageDates.length === packageEligibleDates.length
+    && packageEligibleDates.every(day => selectedPackageDates.includes(day));
   const packageFixedPriceAvailable = dailyVisits === 2 && packageFullCoverage && packagePriceAvailable;
   const methodLabel = (method: string) => method === "PIX" ? "Pix" : "Cartão de crédito";
 
@@ -501,7 +548,7 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
       <div className="bk-intro-copy">
         <p className="eyebrow"><span className="eyebrow-dot" /> Agendamento fácil e seguro</p>
         <h2>Reserve um momento<br /><em>de cuidado.</em></h2>
-        <p>Escolha a frequência de visitas por dia. Para pacotes, o valor fixo considera 2 visitas diárias; as datas e os horários serão combinados com a Mariana antes de confirmar ou pagar.</p>
+        <p>Escolha a frequência de visitas por dia. No pacote, mostramos apenas datas com capacidade real para essa frequência, considerando duração e compromissos; os domingos seguem o horário de sábado, das 8h às 15h. Mariana confirma os horários antes de qualquer pagamento.</p>
       </div>
       <ProgressSteps current={step} onNavigate={goTo} />
     </div>
@@ -530,21 +577,26 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
               <label>Início do período<input type="date" value={packageStartDate} min={minDate} max={packageLatestStartDate} onChange={event => changePackageStartDate(event.target.value)} /><small>O período de {packageWeeks * 7} dias termina em {formatPackageDate(packageEndDate)}.</small></label>
               <label>Quantas visitas por dia?<select value={dailyVisits} onChange={event => setDailyVisits(Number(event.target.value))}>{[1, 2, 3, 4, 5, 6].map(count => <option key={count} value={count}>{count} {count === 1 ? "visita" : "visitas"} por dia</option>)}</select></label>
               <section className="bk-package-date-picker" aria-label="Escolha as datas de atendimento do pacote">
-                <div className="bk-package-date-heading"><span><b>Quais dias você precisa?</b><small>Todos começam marcados para o pacote integral. Use “Desmarcar todos” para escolher só algumas datas.</small></span><div className="bk-package-date-actions"><button type="button" disabled={packageFullCoverage} onClick={() => setPackageDates(packagePeriodDates)}>Marcar todos</button><button type="button" disabled={!selectedPackageDates.length} onClick={() => setPackageDates([])}>Desmarcar todos</button></div></div>
+                <div className="bk-package-date-heading"><span><b>Quais dias você precisa?</b><small>Marque apenas datas com capacidade para a frequência escolhida. Pacotes podem incluir domingos, das 8h às 15h; visitas avulsas permanecem fechadas nesse dia.</small></span><div className="bk-package-date-actions"><button type="button" disabled={packageAvailabilityStatus !== "ready" || !packageAvailableDates.length || selectedPackageDates.length === packageAvailableDates.length} onClick={() => setPackageDates(packageAvailableDates)}>Marcar todas disponíveis</button><button type="button" disabled={!selectedPackageDates.length} onClick={() => setPackageDates([])}>Desmarcar todos</button></div></div>
+                {packageAvailabilityStatus === "loading" && <p className="bk-package-date-count" role="status">Consultando a agenda para este período…</p>}
+                {packageAvailabilityStatus === "error" && <div className="bk-package-quote-state" role="alert"><b>Não foi possível confirmar a disponibilidade.</b><p>Atualize a página para consultar novamente. Enquanto isso, nenhuma data é considerada disponível.</p></div>}
                 <div className="bk-package-date-grid" role="group" aria-label="Datas disponíveis no período selecionado">
                   {packagePeriodDates.map(day => {
-                    const isSelected = packageDates.includes(day);
-                    return <button key={day} type="button" className={`bk-package-day ${isSelected ? "is-selected" : ""}`} aria-pressed={isSelected} aria-label={`${packageWeekdayLabel(day)} ${formatPackageDate(day)}${isSelected ? ", selecionado" : ""}`} onClick={() => togglePackageDate(day)}><small>{packageWeekdayLabel(day)}</small><b>{formatPackageDate(day).slice(0, 5)}</b></button>;
+                    const isAvailable = packageAvailabilityStatus === "ready" && packageAvailability[day]?.available === true;
+                    const isSelected = isAvailable && packageDates.includes(day);
+                    const stateLabel = packageAvailabilityStatus === "loading" ? ", consultando disponibilidade" : packageAvailabilityStatus === "error" ? ", disponibilidade não verificada" : isAvailable ? ", disponível" : ", indisponível";
+                    return <button key={day} type="button" className={`bk-package-day ${isSelected ? "is-selected" : ""} ${!isAvailable ? "is-unavailable" : ""}`} aria-pressed={isSelected} aria-label={`${packageWeekdayLabel(day)} ${formatPackageDate(day)}${stateLabel}${isSelected ? ", selecionado" : ""}`} disabled={!isAvailable} onClick={() => togglePackageDate(day)}><small>{packageWeekdayLabel(day)}</small><b>{formatPackageDate(day).slice(0, 5)}</b></button>;
                   })}
                 </div>
-                <p className="bk-package-date-count" aria-live="polite">{selectedPackageDates.length} de {packagePeriodDates.length} dias selecionados · {selectedPackageDates.length * dailyVisits} visitas no período ({dailyVisits} {dailyVisits === 1 ? "visita" : "visitas"} por data).</p>
+                {packageAvailabilityStatus === "ready" && packageAvailableDates.length === 0 && <p className="bk-package-date-count" role="status">Não há datas com capacidade suficiente para essa frequência neste período.</p>}
+                <p className="bk-package-date-count" aria-live="polite">{selectedPackageDates.filter(day => packageAvailability[day]?.available).length} de {packageAvailableDates.length} datas disponíveis selecionadas · {selectedPackageDates.length * dailyVisits} visitas ({dailyVisits} {dailyVisits === 1 ? "visita" : "visitas"} por data).</p>
               </section>
-              {selectedPackageDates.length === 0 ? <div className="bk-package-quote-state"><b>Selecione ao menos uma data</b><p>Marque no calendário os dias em que deseja atendimento para ver o resumo e enviar o pedido.</p></div> : packageFixedPriceAvailable ? <section className="bk-package-financial" aria-label="Resumo do valor e pagamento do pacote">
+              {packageAvailabilityStatus === "loading" ? <div className="bk-package-quote-state"><b>Consultando disponibilidade</b><p>O resumo do pacote aparece depois da verificação dos horários livres.</p></div> : packageAvailabilityStatus === "error" ? <div className="bk-package-quote-state"><b>Pedido indisponível no momento</b><p>Não é possível enviar datas sem confirmar a agenda.</p></div> : packageAvailableDates.length === 0 ? <div className="bk-package-quote-state"><b>Nenhuma data disponível neste período</b><p>Escolha outro início, período ou quantidade de visitas por dia.</p></div> : selectedPackageDates.length === 0 ? <div className="bk-package-quote-state"><b>Selecione ao menos uma data disponível</b><p>Marque no calendário os dias em que deseja atendimento para ver o resumo e enviar o pedido.</p></div> : packageFixedPriceAvailable ? <section className="bk-package-financial" aria-label="Resumo do valor e pagamento do pacote">
                 <div className="bk-package-financial-head"><span>RESUMO DO PLANO</span><b>Valor final da tabela</b></div>
                 <dl className="bk-package-breakdown">
                   <div><dt>Serviço</dt><dd>{services.find(item => item.id === packageService)?.title || packageService}</dd></div>
                   <div><dt>Período contratado</dt><dd>{packageWeeks} {packageWeeks === 1 ? "semana" : "semanas"}<small>{formatPackageDate(packageStartDate)} a {formatPackageDate(packageEndDate)}</small></dd></div>
-                  <div><dt>Dias selecionados</dt><dd>{selectedPackageDates.length} de {packagePeriodDates.length} dias</dd></div>
+                  <div><dt>Dias selecionados</dt><dd>{selectedPackageDates.length} de {packageAvailableDates.length} datas disponíveis</dd></div>
                   <div><dt>Frequência</dt><dd>2 visitas por dia</dd></div>
                   <div><dt>Total previsto</dt><dd>{selectedPackageDates.length * dailyVisits} visitas</dd></div>
                   <div className="bk-package-breakdown-price"><dt>Valor do pacote</dt><dd>{money(packagePriceCents / 100)}</dd></div>
@@ -555,10 +607,10 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
                   <div><b>Pagamento após combinar os horários</b><p>A Mariana confirma as datas e os horários com você primeiro. Depois, envia a forma segura de pagamento. Nenhuma cobrança é iniciada neste pedido.</p></div>
                   <div className="bk-package-payment-methods" aria-label="Formas de pagamento disponíveis"><span><QrCode size={15} aria-hidden="true" /> Pix</span><span><CreditCard size={15} aria-hidden="true" /> Cartão</span></div>
                 </div>
-              </section> : <div className="bk-package-quote-state"><b>Orçamento personalizado</b><p>A tabela fixa cobre 2 visitas por dia em todos os {packagePeriodDates.length} dias do período. Você selecionou {selectedPackageDates.length} {selectedPackageDates.length === 1 ? "data" : "datas"} e {dailyVisits} {dailyVisits === 1 ? "visita" : "visitas"} por data ({selectedPackageDates.length * dailyVisits} visitas). A Mariana precisa confirmar o valor total para essa seleção antes do pagamento; não mostraremos estimativas.</p><small>Sem cobrança agora · a taxa avulsa não é somada ao pacote; confirme o valor final com a Mariana.</small></div>}
+              </section> : <div className="bk-package-quote-state"><b>Orçamento personalizado</b><p>A tabela fixa se aplica a 2 visitas por dia em todas as datas atendíveis do período. Você selecionou {selectedPackageDates.length} {selectedPackageDates.length === 1 ? "data" : "datas"} e {dailyVisits} {dailyVisits === 1 ? "visita" : "visitas"} por data ({selectedPackageDates.length * dailyVisits} visitas). A Mariana confirma o valor total antes do pagamento; não mostraremos estimativas.</p><small>Sem cobrança agora · a taxa avulsa não é somada ao pacote; confirme o valor final com a Mariana.</small></div>}
               <p className="bk-package-included"><b>LOCOMOÇÃO INCLUSA · SEM TAXA AVULSA</b><br />Os valores fixos da tabela já incluem ida e volta para as visitas previstas. Não somamos a taxa de locomoção avulsa aos pacotes. Para datas parciais ou outra frequência, a Mariana confirma o valor total antes de qualquer pagamento.</p>
               {notice && <Notice tone="error">{notice}</Notice>}
-              <button type="button" className="bk-button" disabled={!selectedPackageDates.length} onClick={requestPackageQuote}><MessageCircle size={17} aria-hidden="true" /> {packageFixedPriceAvailable ? "Solicitar plano e combinar horários" : "Pedir orçamento e combinar horários"}</button>
+              <button type="button" className="bk-button" disabled={packageAvailabilityStatus !== "ready" || !selectedPackageDates.length} onClick={requestPackageQuote}><MessageCircle size={17} aria-hidden="true" /> {packageFixedPriceAvailable ? "Solicitar plano e combinar horários" : "Pedir orçamento e combinar horários"}</button>
             </div> : <>
               <div className="bk-body-head"><b>O que o seu pet precisa?</b><small>Combine quantos serviços quiser — a locomoção é cobrada uma vez por visita.</small></div>
               <div className="bk-services">{services.map(service => <ServiceCard key={service.id} service={service} selected={selected.includes(service.id)} onToggle={() => toggleService(service.id)} />)}</div>
@@ -577,11 +629,11 @@ export default function BookingWizard({ onSaved }: { onSaved?: () => void }) {
             <button type="button" className="bk-back" onClick={() => goTo(1)}><ArrowLeft size={15} aria-hidden="true" /> Voltar para serviços</button>
             <div className="bk-body-head">
               <b>Quando vamos cuidar dele?</b>
-              <small>Atendemos de segunda a sexta, das 8h às 20h, e aos sábados até as 15h. Domingo é fechado para avulsos. Selecione {dailyVisits} {dailyVisits === 1 ? "horário" : "horários"} no dia; para pacotes, datas e horários são combinados com a Mariana.</small>
+              <small>Atendimentos avulsos: segunda a sexta, das 8h às 20h, e sábado até as 15h; não há avulsos aos domingos. Pacotes podem incluir domingo, das 8h às 15h, conforme capacidade. Selecione {dailyVisits} {dailyVisits === 1 ? "horário" : "horários"} no dia.</small>
             </div>
             <div className="bk-datetime">
-              <BookingCalendar value={date} min={minDate} max={maxDate} duration={duration} onChange={changeDate} />
-              <TimeSlots value={times} slots={slots} closed={closed} booked={bookedTimes} loading={slotsLoading} onChange={toggleTime} onClear={() => setTimes([])} />
+              <BookingCalendar value={date} min={minDate} max={maxDate} duration={duration} requiredSlots={dailyVisits} onChange={changeDate} />
+              <TimeSlots value={times} slots={slots} closed={closed} booked={bookedTimes} loading={slotsLoading} error={slotsError} onChange={toggleTime} onClear={() => setTimes([])} />
             </div>
             <div className="bk-selection-summary">
               <span><Sparkles size={15} aria-hidden="true" /> {formatDateLong(date)}</span>

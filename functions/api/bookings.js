@@ -4,6 +4,8 @@ import {
   blocksSlot,
   bookingCode,
   bookingTimes,
+  bookingDurationMinutes,
+  busyAppointmentsForDateRange,
   busyTimesForDate,
   configuredCommercialPricing,
   configuredServices,
@@ -16,6 +18,7 @@ import {
   normalizeTimes,
   now,
   clientIp,
+  conflictingVisitTimes,
   publicBooking,
   publicBookingSummary,
   randomToken,
@@ -137,6 +140,8 @@ export async function onRequestPost({ request, env, ctx }) {
   const visitDuration = Math.max(...selected.map((service) => Number(service.duration) || 60));
   const scheduleError = validateTimes(date, times, visitDuration);
   if (scheduleError) return json({ error: scheduleError, code: "outside_hours" }, 400);
+  const internalConflicts = conflictingVisitTimes(times, visitDuration);
+  if (internalConflicts.length) return json({ error: "Os horários escolhidos se sobrepõem considerando a duração do serviço. Ajuste os horários para continuar.", code: "overlapping_visits", conflicts: internalConflicts }, 400);
 
   const serviceCentsPerVisit = selected.reduce((sum, service) => sum + service.priceCents, 0);
   const travelFeeCentsPerVisit = commercialPricing.travelFeeCents;
@@ -150,8 +155,8 @@ export async function onRequestPost({ request, env, ctx }) {
   const config = infinitepayConfig(env);
 
   await expireStaleHolds(env);
-  const busy = await busyTimesForDate(env, date);
-  const conflicts = times.filter((time) => busy.has(time));
+  const busyByDate = await busyAppointmentsForDateRange(env, date, date, services);
+  const conflicts = conflictingVisitTimes(times, visitDuration, busyByDate.get(date) || []);
   if (conflicts.length) {
     return json({ error: `O horário ${conflicts.join(", ")} já está reservado. Escolha outro horário.`, code: "slot_conflict", conflicts }, 409);
   }
@@ -201,11 +206,13 @@ export async function onRequestPost({ request, env, ctx }) {
 
   // Duas clientes podem tentar o mesmo horário ao mesmo tempo: quem chegou depois
   // perde o horário e a pré-reserva é liberada, sem cobrar nada.
-  const rivals = await env.DB.prepare("SELECT code, appointment_times_json, status, payment_status, hold_expires_at, created_at FROM bookings WHERE appointment_date = ?1 AND code <> ?2").bind(date, code).all();
+  const rivals = await env.DB.prepare("SELECT code, appointment_times_json, services_json, status, payment_status, hold_expires_at, created_at FROM bookings WHERE appointment_date = ?1 AND code <> ?2").bind(date, code).all();
   const at = Date.now();
   const lost = (rivals.results || []).find((other) => {
     const earlier = String(other.created_at) < createdAt || (String(other.created_at) === createdAt && String(other.code) < code);
-    return earlier && blocksSlot(other, at) && bookingTimes(other).some((time) => times.includes(time));
+    if (!earlier || !blocksSlot(other, at)) return false;
+    const busy = bookingTimes(other).map((time) => ({ time, duration: bookingDurationMinutes(other, services) }));
+    return conflictingVisitTimes(times, visitDuration, busy).length > 0;
   });
   if (lost) {
     await env.DB.prepare("UPDATE bookings SET status = 'expired', payment_status = 'cancelled', updated_at = ?1 WHERE code = ?2").bind(now(), code).run();

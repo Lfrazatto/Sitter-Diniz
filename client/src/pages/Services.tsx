@@ -100,7 +100,7 @@ export default function Services() {
                 <div className="ds-package-title"><span className="ds-service-icon"><Icon size={19} aria-hidden="true" /></span><div><h3>{service.title}</h3><span>2 visitas por dia · todos os dias</span></div></div>
                 <span className="ds-package-badge">LOCOMOÇÃO INCLUSA</span>
                 <div className="ds-package-periods">{amounts.map((cents, index) => <div className="ds-package-period" key={index}><span>{index + 1} {index ? "semanas" : "semana"} · {(index + 1) * 7} dias</span><b>{money(cents)}</b><small>{(index + 1) * 14} visitas no total</small><a href={`/?mode=package&service=${id}&weeks=${index + 1}#agendamento`}>Solicitar este pacote</a></div>)}</div>
-                <p>Ida e volta inclusas durante o período. Horários combinados com a Mariana antes de confirmar; sem pagamento ou bloqueio da agenda nesta etapa.</p>
+                <p>Ida e volta inclusas durante o período. Pacotes podem incluir domingos, das 8h às 15h, conforme capacidade da agenda. Horários combinados com a Mariana antes de confirmar; sem pagamento ou bloqueio da agenda nesta etapa.</p>
               </article>;
             })}
           </div>
