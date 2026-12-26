@@ -273,7 +273,7 @@ export default function Home() {
               <div>
                 <p className="ds-eyebrow"><span /> Vamos cuidar juntos?</p>
                 <h2>Seu pet em boas mãos <em>começa aqui.</em></h2>
-                <p>Atendimento em Osasco e região: segunda a sexta, das 8h às 20h; sábado, das 8h às 15h. Domingo fechado.</p>
+                <p>Avulsos em Osasco e região: segunda a sexta, das 8h às 20h, e sábado, das 8h às 15h; domingo fechado. Pacotes podem incluir domingo, das 8h às 15h, conforme disponibilidade.</p>
               </div>
               <div className="ds-contact-actions">
                 <a className="ds-btn ds-btn-light" href="https://wa.me/5511933753207" target="_blank" rel="noreferrer"><MessageCircle size={18} aria-hidden="true" /> WhatsApp</a>

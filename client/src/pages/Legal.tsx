@@ -105,7 +105,7 @@ export function Terms() {
       { title: "Serviços oferecidos", body: [
         "A Diniz Sitter realiza visitas domiciliares, higiene e limpeza do ambiente, passeios, banho simples, fluido terapia conforme orientação veterinária e cuidados especiais para cães, gatos, aves e pets ornamentais, em Osasco e região.",
         "O serviço é de pet sitter e não substitui consulta, diagnóstico, internação ou qualquer procedimento veterinário. Em situação de risco, o tutor é avisado para providenciar atendimento profissional.",
-        "O atendimento acontece de segunda a sexta, das 8h às 20h, e aos sábados das 8h às 15h (último início). Não há atendimento aos domingos. A disponibilidade de cada horário é confirmada na agenda.",
+        "Visitas avulsas acontecem de segunda a sexta, das 8h às 20h, e aos sábados, das 8h às 15h; não há atendimento avulso aos domingos. Pacotes podem incluir domingos, das 8h às 15h, conforme a capacidade da agenda e confirmação dos horários com Mariana.",
       ] },
       { title: "Agendamento", body: [
         "O agendamento é feito pelo site: escolha do serviço, data, um ou mais horários, dados do tutor, do pet e endereço completo do atendimento.",

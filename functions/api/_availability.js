@@ -38,11 +38,32 @@ export function weekdayOf(dateISO) {
   return new Date(`${dateISO}T12:00:00${AVAILABILITY.utcOffset}`).getUTCDay();
 }
 
+export function isValidISODate(dateISO) {
+  const value = String(dateISO || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+/** Gera intervalo inclusivo e limitado para não permitir consultas sem limite. */
+export function dateRange(from, to, maxDays = 31) {
+  if (!isValidISODate(from) || !isValidISODate(to)) return null;
+  const start = new Date(`${from}T00:00:00.000Z`);
+  const end = new Date(`${to}T00:00:00.000Z`);
+  const count = Math.floor((end.getTime() - start.getTime()) / 86400000) + 1;
+  if (count < 1 || count > maxDays) return null;
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(start);
+    date.setUTCDate(date.getUTCDate() + index);
+    return date.toISOString().slice(0, 10);
+  });
+}
+
 /** Último horário de início aceito no dia, considerando a duração da visita. */
-export function dayLimitMinutes(dateISO, durationMinutes = AVAILABILITY.defaultDurationMinutes) {
+export function dayLimitMinutes(dateISO, durationMinutes = AVAILABILITY.defaultDurationMinutes, { packageSundays = false } = {}) {
   const duration = Math.max(30, Math.round(Number(durationMinutes) || AVAILABILITY.defaultDurationMinutes));
   const weekday = weekdayOf(dateISO);
-  if (weekday === 6) return Math.min(toMinutes(AVAILABILITY.saturdayLastStart), toMinutes(AVAILABILITY.saturdayClose) - duration);
+  if (weekday === 6 || (weekday === 0 && packageSundays)) return Math.min(toMinutes(AVAILABILITY.saturdayLastStart), toMinutes(AVAILABILITY.saturdayClose) - duration);
   return Math.min(toMinutes(AVAILABILITY.weekdayClose) - duration, toMinutes(AVAILABILITY.weekdayClose) - AVAILABILITY.slotMinutes);
 }
 
@@ -50,9 +71,10 @@ export function isClosedDate(dateISO) {
   return AVAILABILITY.closedWeekdays.includes(weekdayOf(dateISO));
 }
 
-export function slotsForDate(dateISO, durationMinutes) {
-  if (isClosedDate(dateISO)) return [];
-  const limit = dayLimitMinutes(dateISO, durationMinutes);
+export function slotsForDate(dateISO, durationMinutes, { packageSundays = false } = {}) {
+  const packageSunday = weekdayOf(dateISO) === 0 && packageSundays;
+  if (isClosedDate(dateISO) && !packageSunday) return [];
+  const limit = dayLimitMinutes(dateISO, durationMinutes, { packageSundays });
   const slots = [];
   for (const range of AVAILABILITY.ranges) {
     const start = toMinutes(range.start);
@@ -64,9 +86,30 @@ export function slotsForDate(dateISO, durationMinutes) {
   return slots;
 }
 
-export function availabilityForDate(dateISO, durationMinutes) {
-  const closed = isClosedDate(dateISO);
-  const slots = closed ? [] : slotsForDate(dateISO, durationMinutes);
+export function evaluateCapacity(slots, busyAppointments = [], durationMinutes = AVAILABILITY.defaultDurationMinutes) {
+  const duration = Math.max(30, Math.round(Number(durationMinutes) || AVAILABILITY.defaultDurationMinutes));
+  const toNumber = (time) => toMinutes(time);
+  const freeStarts = slots.filter((time) => !busyAppointments.some((busy) => {
+    const start = toNumber(time);
+    const busyStart = toNumber(busy.time);
+    const busyDuration = Math.max(30, Math.round(Number(busy.duration) || 120));
+    return start < busyStart + busyDuration && busyStart < start + duration;
+  }));
+  let visitCapacity = 0;
+  let nextAvailableStart = -Infinity;
+  for (const time of freeStarts) {
+    const start = toNumber(time);
+    if (start < nextAvailableStart) continue;
+    visitCapacity += 1;
+    nextAvailableStart = start + duration;
+  }
+  return { freeStarts, freeSlots: freeStarts.length, visitCapacity };
+}
+
+export function availabilityForDate(dateISO, durationMinutes, { packageSundays = false } = {}) {
+  const packageSunday = weekdayOf(dateISO) === 0 && packageSundays;
+  const closed = isClosedDate(dateISO) && !packageSunday;
+  const slots = closed ? [] : slotsForDate(dateISO, durationMinutes, { packageSundays });
   return {
     date: dateISO,
     closed,
@@ -75,8 +118,9 @@ export function availabilityForDate(dateISO, durationMinutes) {
     rules: {
       timezone: AVAILABILITY.timezone,
       closedWeekdays: AVAILABILITY.closedWeekdays,
-      weekday: { start: AVAILABILITY.weekdayStart, close: AVAILABILITY.weekdayClose, lastStart: toTime(dayLimitMinutes(dateISO, durationMinutes)) },
-      saturday: { start: AVAILABILITY.saturdayStart, lastStart: toTime(dayLimitMinutes(dateISO, durationMinutes)) },
+      weekday: { start: AVAILABILITY.weekdayStart, close: AVAILABILITY.weekdayClose, lastStart: toTime(dayLimitMinutes(dateISO, durationMinutes, { packageSundays })) },
+      saturday: { start: AVAILABILITY.saturdayStart, close: AVAILABILITY.saturdayClose, lastStart: toTime(dayLimitMinutes(dateISO, durationMinutes, { packageSundays })) },
+      packageSunday: { start: AVAILABILITY.saturdayStart, close: AVAILABILITY.saturdayClose, enabled: true },
       slotMinutes: AVAILABILITY.slotMinutes,
       ranges: AVAILABILITY.ranges,
     },
@@ -98,8 +142,9 @@ export function validateTimes(dateISO, times, durationMinutes) {
   return `Atendemos de segunda a sexta, das 08:00 às 20:00, com intervalo das 11:30 às 14:00 e último início às ${lastStart}. Ajuste: ${invalid.join(", ")}.`;
 }
 
-export function publicHoursText() {
-  return "Segunda a sexta, das 8h às 20h · Sábado, das 8h às 15h · Domingo fechado";
+export function publicHoursText({ packageSundays = false } = {}) {
+  if (packageSundays) return "Segunda a sexta, das 8h às 20h · Sábado e domingo para pacotes, das 8h às 15h · Avulsos fechados aos domingos";
+  return "Segunda a sexta, das 8h às 20h · Sábado, das 8h às 15h · Avulsos fechados aos domingos; pacotes podem incluir domingos das 8h às 15h, conforme disponibilidade";
 }
 
 /** Quantidade de horários de um dia típico, usada nas métricas do site. */

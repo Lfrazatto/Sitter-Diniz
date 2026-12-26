@@ -59,7 +59,7 @@ export default function SiteFooter() {
       </div>
       <div className="ds-footer-bottom">
         <span>© 2026 Diniz Sitter · Mariana Diniz. Todos os direitos reservados.</span>
-        <span>Feito com carinho em Osasco · Atendimento de segunda a sexta, das 8h às 20h, e sábado, das 8h às 15h. Domingo fechado.</span>
+        <span>Feito com carinho em Osasco · Avulsos: seg–sex 8h–20h e sáb 8h–15h; domingo fechado. Pacotes podem incluir domingo 8h–15h, conforme disponibilidade.</span>
       </div>
     </div>
   </footer>;

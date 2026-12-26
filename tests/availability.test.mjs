@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   availabilityForDate,
+  dateRange,
+  evaluateCapacity,
+  isValidISODate,
   isClosedDate,
   slotsForDate,
   validateTimes,
@@ -20,6 +23,12 @@ test("domingo é identificado e fechado", () => {
   const day = availabilityForDate(SUNDAY);
   assert.equal(day.closed, true);
   assert.deepEqual(day.slots, []);
+  const packageDay = availabilityForDate(SUNDAY, 60, { packageSundays: true });
+  assert.equal(packageDay.closed, false);
+  assert.deepEqual(packageDay.slots, slotsForDate(SATURDAY, 60));
+  assert.equal(packageDay.rules.packageSunday.start, "08:00");
+  assert.equal(packageDay.rules.packageSunday.close, "15:00");
+  assert.equal(packageDay.rules.packageSunday.enabled, true);
 });
 
 test("segunda a sexta começa às 08:00 e a última visita começa às 19:00", () => {
@@ -75,4 +84,24 @@ test("regras públicas refletem o funcionamento aprovado", () => {
   assert.equal(rules.saturday.lastStart, "19:00");
   assert.equal(availabilityForDate(SATURDAY).rules.saturday.lastStart, "14:00");
   assert.equal(rules.slotMinutes, 30);
+});
+
+test("intervalo de disponibilidade valida datas reais e aceita no máximo 31 dias inclusivos", () => {
+  assert.equal(isValidISODate("2026-02-29"), false);
+  assert.equal(isValidISODate("2028-02-29"), true);
+  assert.deepEqual(dateRange("2026-12-21", "2026-12-21"), ["2026-12-21"]);
+  assert.equal(dateRange("2026-12-21", "2026-12-20"), null);
+  assert.equal(dateRange("2026-12-21", "2027-01-20").length, 31);
+  assert.equal(dateRange("2026-12-21", "2027-01-21"), null);
+  assert.equal(dateRange("2026-02-30", "2026-03-02"), null);
+});
+
+test("capacidade conta visitas não sobrepostas e respeita intervalos já ocupados", () => {
+  const slots = slotsForDate(MONDAY, 60);
+  const capacity = evaluateCapacity(slots, [{ time: "08:00", duration: 60 }, { time: "14:00", duration: 60 }], 60);
+  assert.ok(!capacity.freeStarts.includes("08:30"), "início que cruza a visita das 08:00 não fica livre");
+  assert.ok(!capacity.freeStarts.includes("14:30"), "início que cruza a visita das 14:00 não fica livre");
+  assert.equal(capacity.visitCapacity, 8);
+  const longVisits = evaluateCapacity(slotsForDate(MONDAY, 120), [], 120);
+  assert.equal(longVisits.visitCapacity, 5, "capacidade considera intervalos de 120 minutos, não só a quantidade de inícios");
 });

@@ -6,6 +6,7 @@ import { onRequestPost as createBooking, onRequestGet as getBooking } from "../f
 import { onRequestGet as getPayment, onRequestPost as startPayment } from "../functions/api/payments.js";
 import { onRequestPost as webhook } from "../functions/api/payments/webhook.js";
 import { onRequestPost as adminPayments } from "../functions/api/admin/payments.js";
+import { onRequestGet as getAvailability } from "../functions/api/availability.js";
 import { createAdminSession } from "../functions/api/_lib.js";
 
 function d1Adapter(db) {
@@ -40,10 +41,20 @@ function freshEnv() {
 }
 
 const ctx = { waitUntil(promise) { Promise.resolve(promise).catch(() => {}); } };
-const tomorrow = () => new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+const nextBookableDate = () => {
+  const date = new Date(Date.now() + 86400000);
+  while (date.getDay() === 0) date.setDate(date.getDate() + 1);
+  return date.toISOString().slice(0, 10);
+};
+const addIsoDays = (iso, count) => { const date = new Date(`${iso}T00:00:00.000Z`); date.setUTCDate(date.getUTCDate() + count); return date.toISOString().slice(0, 10); };
 const nextWeekday = () => {
   const date = new Date(Date.now() + 86400000);
   while (date.getDay() === 0 || date.getDay() === 6) date.setDate(date.getDate() + 1);
+  return date.toISOString().slice(0, 10);
+};
+const nextSunday = () => {
+  const date = new Date(Date.now() + 86400000);
+  while (date.getDay() !== 0) date.setDate(date.getDate() + 1);
   return date.toISOString().slice(0, 10);
 };
 
@@ -64,12 +75,17 @@ async function book(overrides = {}) {
     petName: "Mel",
     petType: "Cães",
     services: ["viagem"],
-    date: tomorrow(),
+    date: nextBookableDate(),
     times: ["10:00"],
     address: { cep: "06000-000", state: "São Paulo", city: "Osasco", neighborhood: "Centro", street: "Rua A", number: "10", complement: "", reference: "" },
     ...overrides,
   };
   const response = await createBooking({ request: new Request("https://pet-amor.pages.dev/api/bookings", { method: "POST", body: JSON.stringify(body) }), env, ctx });
+  return { response, data: await response.json() };
+}
+
+async function availability(query, targetEnv = env) {
+  const response = await getAvailability({ request: new Request(`https://pet-amor.pages.dev/api/availability?${query}`), env: targetEnv });
   return { response, data: await response.json() };
 }
 
@@ -163,13 +179,20 @@ test("agenda bloqueia horário já pago e reserva sem credenciais continua poss�
   const body = JSON.stringify({ invoice_slug: "slug-3", order_nsu: orderNsu, transaction_nsu: "nsu-3" });
   await webhook({ request: new Request("https://pet-amor.pages.dev/api/payments/webhook", { method: "POST", body }), env, ctx });
 
-  const date = tomorrow();
+  const date = nextBookableDate();
   const busy = await getBooking({ request: new Request(`https://pet-amor.pages.dev/api/bookings?date=${date}`), env });
   assert.deepEqual((await busy.json()).bookedTimes, ["10:00"]);
+
+  const intervalAvailability = await availability(new URLSearchParams({ date, duration: "60" }).toString());
+  assert.equal(intervalAvailability.data.bookedTimes.includes("09:30"), true, "a meia hora anterior que sobrepõe a visita também fica indisponível");
+  assert.equal(intervalAvailability.data.bookedTimes.includes("10:30"), true, "a meia hora seguinte que sobrepõe a visita também fica indisponível");
 
   const conflict = await book();
   assert.equal(conflict.response.status, 409);
   assert.equal(conflict.data.code, "slot_conflict");
+
+  const overlap = await book({ date, times: ["10:30"] });
+  assert.equal(overlap.response.status, 409, "inícios diferentes com intervalos sobrepostos também conflitam");
 
   // Sem credenciais: a reserva é criada, mas o pagamento online fica indisponível
   env.INFINITEPAY_HANDLE = "";
@@ -229,4 +252,101 @@ test("InfiniteTap gera deep link e registra venda pendente sem baixa automática
   assert.equal(tx.provider, "infinitetap");
   assert.equal(tx.status, "pending");
   assert.equal(db.prepare("SELECT payment_status FROM bookings").get().payment_status, "pending");
+});
+
+test("consulta em lote aplica duração, frequência e holds válidos em uma leitura agrupada", async () => {
+  const date = nextWeekday();
+  const heldTimes = [
+    ["08:00", "09:00", "10:00", "11:30", "14:00", "15:00"],
+    ["16:00", "17:00", "18:00"],
+  ];
+  for (const times of heldTimes) {
+    const held = await book({ date, times });
+    assert.equal(held.response.status, 201);
+  }
+
+  let rangeReads = 0;
+  const originalPrepare = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = sql => {
+    if (/SELECT appointment_date, appointment_time/.test(sql)) rangeReads += 1;
+    return originalPrepare(sql);
+  };
+
+  const regular = await availability(new URLSearchParams({ from: date, to: date, duration: "60", minFreeSlots: "2" }).toString());
+  assert.equal(regular.response.status, 200);
+  assert.equal(regular.data.days[0].totalSlots, 19);
+  assert.equal(regular.data.days[0].freeSlots, 1);
+  assert.equal(regular.data.days[0].availableVisits, 1);
+  assert.equal(regular.data.days[0].available, false, "holds válidos reduzem a capacidade abaixo da frequência solicitada");
+
+  const longer = await availability(new URLSearchParams({ from: date, to: date, duration: "120", minFreeSlots: "2" }).toString());
+  assert.equal(longer.response.status, 200);
+  assert.equal(longer.data.days[0].totalSlots, 17, "a duração mais longa reduz os horários de início possíveis");
+  assert.equal(longer.data.days[0].freeSlots, 0);
+  assert.equal(longer.data.days[0].available, false);
+  assert.equal(rangeReads, 2, "cada intervalo usa uma única leitura D1 para as reservas");
+});
+
+test("consulta em lote libera hold expirado e sinaliza domingo fechado", async () => {
+  const date = nextWeekday();
+  const held = await book({ date, times: ["08:00"] });
+  assert.equal(held.response.status, 201);
+  const code = db.prepare("SELECT code FROM bookings").get().code;
+  db.prepare("UPDATE bookings SET hold_expires_at = ?1 WHERE code = ?2").run(new Date(Date.now() - 60000).toISOString(), code);
+
+  const expired = await availability(new URLSearchParams({ from: date, to: date, duration: "60", minFreeSlots: "6" }).toString());
+  assert.equal(expired.response.status, 200);
+  assert.equal(expired.data.days[0].freeSlots, 19);
+  assert.equal(expired.data.days[0].available, true);
+  assert.equal(db.prepare("SELECT status FROM bookings").get().status, "expired");
+
+  const from = nextBookableDate();
+  const to = addIsoDays(from, 6);
+  const week = await availability(new URLSearchParams({ from, to, duration: "60", minFreeSlots: "1" }).toString());
+  assert.equal(week.response.status, 200);
+  assert.equal(week.data.days.length, 7);
+  assert.equal(week.data.days.filter(day => day.closed).length, 1);
+  assert.equal(week.data.days.find(day => day.closed).available, false);
+
+  const sunday = nextSunday();
+  const packageSunday = await availability(new URLSearchParams({ from: sunday, to: sunday, duration: "60", minFreeSlots: "2", schedule: "package" }).toString());
+  assert.equal(packageSunday.response.status, 200);
+  assert.equal(packageSunday.data.days[0].closed, false);
+  assert.equal(packageSunday.data.days[0].totalSlots, 9, "domingo de pacote replica a janela de sábado, 08h–15h");
+  assert.equal(packageSunday.data.days[0].availableVisits, 5, "capacidade de 60 min conta visitas não sobrepostas");
+  assert.equal(packageSunday.data.days[0].available, true);
+
+  const avulsoSunday = await book({ date: sunday });
+  assert.equal(avulsoSunday.response.status, 400, "domingo permanece fechado para agendamento avulso");
+  const invalidMode = await availability(new URLSearchParams({ from: sunday, to: sunday, schedule: "unknown" }).toString());
+  assert.equal(invalidMode.response.status, 400);
+});
+
+test("servidor rejeita horários sobrepostos dentro de uma reserva e entre reservas", async () => {
+  const date = nextWeekday();
+  const internal = await book({ date, times: ["10:00", "10:30"] });
+  assert.equal(internal.response.status, 400);
+  assert.equal(internal.data.code, "overlapping_visits");
+
+  const first = await book({ date, times: ["10:00"] });
+  assert.equal(first.response.status, 201);
+  const overlap = await book({ date, times: ["10:30"] });
+  assert.equal(overlap.response.status, 409);
+  assert.equal(overlap.data.code, "slot_conflict");
+  const adjacent = await book({ date, times: ["11:00"] });
+  assert.equal(adjacent.response.status, 201, "visitas consecutivas sem sobreposição continuam permitidas");
+});
+
+test("limite de 31 dias é inclusivo e consulta sem D1 falha fechada", async () => {
+  const from = nextBookableDate();
+  const withinLimit = await availability(new URLSearchParams({ from, to: addIsoDays(from, 30), duration: "60", minFreeSlots: "1" }).toString());
+  assert.equal(withinLimit.response.status, 200);
+  assert.equal(withinLimit.data.days.length, 31);
+
+  const tooLong = await availability(new URLSearchParams({ from, to: addIsoDays(from, 31), duration: "60", minFreeSlots: "1" }).toString());
+  assert.equal(tooLong.response.status, 400);
+
+  const noDatabase = await availability(new URLSearchParams({ from, to: from, duration: "60", minFreeSlots: "1" }).toString(), {});
+  assert.equal(noDatabase.response.status, 503);
+  assert.match(noDatabase.data.error, /agenda/i);
 });

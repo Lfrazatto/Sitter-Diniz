@@ -39,6 +39,12 @@ function legacyDb() {
 
 const ctx = { waitUntil(promise) { Promise.resolve(promise).catch(() => {}); } };
 
+const nextBookableDate = () => {
+  const date = new Date(Date.now() + 86400000);
+  while (date.getDay() === 0) date.setDate(date.getDate() + 1);
+  return date.toISOString().slice(0, 10);
+};
+
 test("reserva é criada em banco sem as migrações 0003/0004/0005", async () => {
   const db = legacyDb();
   const env = { DB: d1Adapter(db), INFINITEPAY_HANDLE: "dinizsitter" };
@@ -48,7 +54,7 @@ test("reserva é criada em banco sem as migrações 0003/0004/0005", async () =>
     petName: "Mel",
     petType: "Cães",
     address: { cep: "06010-000", state: "SP", city: "Osasco", neighborhood: "Centro", street: "Rua A", number: "10" },
-    date: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+    date: nextBookableDate(),
     times: ["08:00"],
     services: ["viagem"],
   };

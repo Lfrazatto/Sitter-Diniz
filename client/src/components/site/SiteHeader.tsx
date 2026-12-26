@@ -136,7 +136,7 @@ export default function SiteHeader() {
           </a>)}
         </div>)}
         <div className="ds-mobile-foot">
-          <p className="ds-mobile-hours"><Clock3 size={14} aria-hidden="true" /> Seg a sex, 8h às 20h · Sábado, 8h às 15h · Domingo fechado</p>
+          <p className="ds-mobile-hours"><Clock3 size={14} aria-hidden="true" /> Avulsos: seg–sex 8h–20h, sáb 8h–15h; domingo fechado. Pacotes podem incluir domingo 8h–15h.</p>
           <a href={`${WHATSAPP}?text=${encodeURIComponent("Oi, Mariana! Vi o site do Diniz Sitter e gostaria de saber mais sobre os atendimentos para meu pet.")}`} target="_blank" rel="noreferrer"><MessageCircle size={15} aria-hidden="true" /> WhatsApp</a>
           <a href="https://www.instagram.com/diniz.sitter" target="_blank" rel="noreferrer"><Instagram size={15} aria-hidden="true" /> @diniz.sitter</a>
           <button type="button" className="ds-mobile-consent" onClick={() => { setOpen(false); resetConsent(); }}>Preferências de cookies</button>

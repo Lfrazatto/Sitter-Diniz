@@ -114,7 +114,7 @@ export default function ServiceDetail() {
               <span className="ds-service-duration"><Clock3 size={14} aria-hidden="true" /> {price ? `${price.duration} min por visita` : "duração no agendamento"}</span>
               <p>Valor do serviço antes da locomoção. Para visita avulsa, soma-se {money(commercial.travelFeeCents)} por visita (ida e volta); a locomoção é cobrada uma vez, mesmo ao combinar serviços. O total é recalculado no servidor.</p>
               <a className="ds-btn" href={`/?service=${service.id}#agendamento`}>Escolher data e horário <ArrowRight size={15} aria-hidden="true" /></a>
-              <small>Horários: seg–sex 8h às 20h (último início 19h) · sábado até 15h · domingo fechado</small>
+              <small>Avulso: seg–sex 8h–20h, sábado 8h–15h; domingo fechado. Pacotes podem incluir domingo 8h–15h, conforme disponibilidade.</small>
             </aside>
           </div>
         </div>

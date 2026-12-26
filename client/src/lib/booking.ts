@@ -26,6 +26,7 @@ export const scheduleRules = {
   closedWeekdays: [0],
   weekday: { start: "08:00", end: "20:00" },
   saturday: { start: "08:00", lastStart: "14:00", close: "15:00" },
+  packageSunday: { start: "08:00", close: "15:00" },
   defaultDuration: 60,
   slotMinutes: 30,
   ranges: [
@@ -34,7 +35,7 @@ export const scheduleRules = {
   ],
 };
 export const hoursShort = "Seg a sex, 8h às 20h · Sábado, 8h às 15h";
-export const hoursFull = "Segunda a sexta, das 8h às 20h · Sábado, das 8h às 15h · Domingo fechado";
+export const hoursFull = "Avulsos: segunda a sexta, das 8h às 20h, e sábado, das 8h às 15h; domingo fechado. Pacotes podem incluir domingo, das 8h às 15h, conforme disponibilidade.";
 
 const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 const timeOf = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
@@ -42,10 +43,12 @@ const timeOf = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart
 export const weekdayOf = (iso: string) => parseISODate(iso).getDay();
 export const isClosedDate = (iso: string) => scheduleRules.closedWeekdays.includes(weekdayOf(iso));
 
-export function slotsForDate(iso: string, durationMinutes = scheduleRules.defaultDuration): string[] {
-  if (!iso || isClosedDate(iso)) return [];
+export function slotsForDate(iso: string, durationMinutes = scheduleRules.defaultDuration, { packageSundays = false }: { packageSundays?: boolean } = {}): string[] {
+  const packageSunday = Boolean(iso && weekdayOf(iso) === 0 && packageSundays);
+  if (!iso || (isClosedDate(iso) && !packageSunday)) return [];
   // O último início é o fechamento menos a duração: sábado (fecha 15h) com 60 min termina em 14:00.
-  const limit = weekdayOf(iso) === 6 ? minutesOf(scheduleRules.saturday.close) - durationMinutes : minutesOf(scheduleRules.weekday.end) - durationMinutes;
+  const weekendSchedule = weekdayOf(iso) === 6 || packageSunday;
+  const limit = weekendSchedule ? Math.min(minutesOf(scheduleRules.saturday.lastStart), minutesOf(scheduleRules.saturday.close) - durationMinutes) : minutesOf(scheduleRules.weekday.end) - durationMinutes;
   const slots: string[] = [];
   for (const range of scheduleRules.ranges) {
     const end = Math.min(minutesOf(range.end), limit);
@@ -65,20 +68,48 @@ export function nextOpenDate(iso: string): string {
 }
 
 export type Availability = { date: string; closed: boolean; slots: string[]; bookedTimes: string[]; freeSlots?: number; hoursText?: string };
+export type AvailabilityDay = { date: string; closed: boolean; totalSlots: number; freeSlots: number; availableVisits: number; available: boolean };
+export type AvailabilityRange = { from: string; to: string; duration: number; requiredSlots: number; days: AvailabilityDay[]; hoursText?: string };
 
 export async function fetchAvailability(date: string, duration = 0, signal?: AbortSignal): Promise<Availability> {
   const extra = duration > 0 ? `&duration=${encodeURIComponent(String(duration))}` : "";
   const response = await fetch(`/api/availability?date=${encodeURIComponent(date)}${extra}`, { signal });
   const data = await readApiResponse(response);
   if (!response.ok) throw new Error(data.error || "Não foi possível consultar a agenda.");
+  if (typeof data.closed !== "boolean" || !Array.isArray(data.slots) || !Array.isArray(data.bookedTimes)) {
+    throw new Error("A agenda não retornou uma disponibilidade válida.");
+  }
   return {
     date,
-    closed: Boolean(data.closed),
-    slots: Array.isArray(data.slots) ? data.slots : slotsForDate(date, duration || scheduleRules.defaultDuration),
-    bookedTimes: Array.isArray(data.bookedTimes) ? data.bookedTimes : [],
+    closed: data.closed,
+    slots: data.slots,
+    bookedTimes: data.bookedTimes,
     freeSlots: data.freeSlots,
     hoursText: data.hoursText,
   };
+}
+
+export async function fetchAvailabilityRange(from: string, to: string, duration: number, minFreeSlots: number, options: { signal?: AbortSignal; packageSchedule?: boolean } = {}): Promise<AvailabilityRange> {
+  const query = new URLSearchParams({ from, to, duration: String(duration), minFreeSlots: String(minFreeSlots) });
+  if (options.packageSchedule) query.set("schedule", "package");
+  const response = await fetch(`/api/availability?${query.toString()}`, { signal: options.signal });
+  const data = await readApiResponse(response);
+  if (!response.ok) throw new Error(data.error || "Não foi possível consultar a agenda.");
+  if (!Array.isArray(data.days)) throw new Error("A agenda não retornou a disponibilidade do período.");
+  const days = data.days.map((day: Record<string, unknown>) => {
+    if (typeof day.date !== "string" || typeof day.closed !== "boolean" || typeof day.available !== "boolean" || !Number.isInteger(day.totalSlots) || !Number.isInteger(day.freeSlots) || !Number.isInteger(day.availableVisits)) {
+      throw new Error("A agenda retornou dados incompletos para o período.");
+    }
+    return {
+      date: day.date,
+      closed: day.closed,
+      totalSlots: Number(day.totalSlots),
+      freeSlots: Number(day.freeSlots),
+      availableVisits: Number(day.availableVisits),
+      available: day.available && !day.closed && Number(day.availableVisits) >= minFreeSlots,
+    };
+  });
+  return { from, to, duration, requiredSlots: minFreeSlots, days, hoursText: data.hoursText };
 }
 export const STORAGE_KEY = "diniz_saved_bookings";
 
